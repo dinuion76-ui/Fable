@@ -37,7 +37,7 @@ local function menuOpen(): boolean
 	local shop = player.PlayerGui:FindFirstChild("ApacheShop") :: ScreenGui?
 	local map = player.PlayerGui:FindFirstChild("ApacheMap") :: ScreenGui?
 	return (shop ~= nil and shop.Enabled) or (map ~= nil and map.Enabled) or player:GetAttribute("ApacheMenuOpen") == true
-		or player:GetAttribute("ApacheJournalOpen") == true
+		or player:GetAttribute("ApacheJournalOpen") == true or player:GetAttribute("ApacheModOpen") == true
 end
 
 RunService:BindToRenderStep("ApacheShiftLock", Enum.RenderPriority.Camera.Value + 5, function()

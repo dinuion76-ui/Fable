@@ -531,7 +531,13 @@ RunService.PreSimulation:Connect(function(dt)
 			local closed = mode == nil or drawT < HS.DrawSwap
 			local pt = closed and PART_TARGETS.None or PART_TARGETS[mode]
 			rig.parts.Blade.target = pt.Blade
-			rig.parts.Trigger.target = pt.Trigger
+			-- a shot squeezes the trigger back toward the grip (negative = rearward; positive folds it forward), then the
+			-- spring lets it out again
+			if rig.triggerPullUntil and now < rig.triggerPullUntil and mode == "Gun" then
+				rig.parts.Trigger.target = -16
+			else
+				rig.parts.Trigger.target = pt.Trigger
+			end
 			rig.parts.Knuckles.target = pt.Knuckles or 0
 			if not rig.hammerDropUntil or now > rig.hammerDropUntil then rig.parts.Hammer.target = pt.Hammer end
 			stepSpring(rig.parts.Blade, dt, 320, 17) -- underdamped: snaps open with a little overshoot
@@ -743,6 +749,9 @@ local function shotFx(char: Model, origin: Vector3, hitPos: Vector3, normal: Vec
 	rig.parts.Cylinder.target += 60
 	rig.parts.Hammer.x = -4; rig.parts.Hammer.target = -4
 	rig.hammerDropUntil = os.clock() + 0.1
+	-- trigger pulled at the same instant the hammer falls
+	rig.parts.Trigger.x = -16; rig.parts.Trigger.target = -16
+	rig.triggerPullUntil = os.clock() + 0.08
 	if char == player.Character then addShake(0.55) end
 end
 

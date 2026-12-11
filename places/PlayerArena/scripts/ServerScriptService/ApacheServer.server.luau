@@ -382,6 +382,49 @@ local function damage(attacker: Player?, hum: Humanoid, amount: number, mode: st
 		local vp = Players:GetPlayerFromCharacter(tchar)
 		if attacker and vp and vp ~= attacker and attacker.Team and attacker.Team == vp.Team then return "immune" end
 	end
+	-- enemy reflexes (Config.Enemies[kind].Defense, copied onto the model as attributes):
+	--  Parry: starts a knuckle block the instant a melee hit lands, so the block code below counts it as a parry
+	--  Weave: slips the hit with a knife dodge and a sidestep across the attacker's line
+	if attackerChar and not Players:GetPlayerFromCharacter(tchar) then
+		local react = tchar:GetAttribute("Defense")
+		local nowR = os.clock()
+		if react and (hum:GetAttribute("ApacheStunUntil") or 0) <= nowR then
+			local dR = defOf(tchar)
+			if react == "Parry" and mode ~= "Gun" and not dR.blocking and tchar:GetAttribute("ApacheMode") == "Knuckles"
+				and nowR - (dR.lastParry or -10) > (tchar:GetAttribute("ParryCooldown") or 0.6)
+				and math.random() < (tchar:GetAttribute("ParryChance") or 0.75) then
+				dR.lastParry = nowR
+				dR.blocking, dR.blockStart = true, nowR
+				tchar:SetAttribute("Blocking", true)
+				task.delay(0.4, function()
+					if defense[tchar] == dR then dR.blocking = false end
+					if tchar.Parent then tchar:SetAttribute("Blocking", false) end
+				end)
+			elseif react == "Weave" and tchar:GetAttribute("ApacheMode") == "Knife" and nowR - dR.lastDodge >= DEF.DodgeCooldown
+				and math.random() < (mode == "Gun" and (tchar:GetAttribute("WeaveChanceGun") or 0.35) or (tchar:GetAttribute("WeaveChance") or 0.65)) then
+				dR.lastDodge, dR.dodgeUntil = nowR, nowR + DEF.DodgeTime
+				tchar:SetAttribute("Dodging", true)
+				task.delay(DEF.DodgeTime, function() if tchar.Parent then tchar:SetAttribute("Dodging", false) end end)
+				local tr = tchar:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local ar = attackerChar:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local att = tr and tr:FindFirstChild("RootAttachment") :: Attachment?
+				if tr and ar and att then
+					local away = Vector3.new(tr.Position.X - ar.Position.X, 0, tr.Position.Z - ar.Position.Z)
+					if away.Magnitude > 0.1 then
+						local side = Vector3.new(-away.Z, 0, away.X).Unit * (math.random() < 0.5 and -1 or 1)
+						local lv = Instance.new("LinearVelocity")
+						lv.Name = "NPCWeave"
+						lv.Attachment0 = att
+						lv.MaxForce = 60000
+						lv.VectorVelocity = (side * 0.85 + away.Unit * 0.35).Unit * DEF.DodgeSpeed * 0.8
+						lv.Parent = tr
+						Debris:AddItem(lv, DEF.DodgeTime * 0.8)
+					end
+				end
+				Fx:FireAllClients({ kind = "Move", char = tchar, move = "Dodge" })
+			end
+		end
+	end
 	local d = defense[tchar]
 	local now = os.clock()
 	local result = "hit"
@@ -958,6 +1001,18 @@ local function spawnEnemy(marker: BasePart, liveFolder: Instance)
 	npc:SetAttribute("BountyCoins", bounty.Coins)
 	npc:SetAttribute("BountyXP", bounty.XP)
 	if def.Boss then npc:SetAttribute("Boss", true) end
+	if def.Defense then
+		npc:SetAttribute("Defense", def.Defense)
+		for _, k in ipairs({ "ParryChance", "ParryCooldown", "WeaveChance", "WeaveChanceGun" }) do
+			if def[k] then npc:SetAttribute(k, def[k]) end
+		end
+	end
+	if marker:GetAttribute("ModSpawn") then
+		-- spawned from the mod panel: no bounty (no coin farming), gone for good when it dies
+		npc:SetAttribute("BountyCoins", 0)
+		npc:SetAttribute("BountyXP", 0)
+		npc:SetAttribute("ModSpawn", true)
+	end
 	for _, s in ipairs(npc:GetDescendants()) do if s:IsA("LocalScript") or s:IsA("Script") then s:Destroy() end end
 	if not template then dress(npc, def, kind) end
 	-- don't spawn inside furniture: take the first clear spot around the marker
@@ -971,7 +1026,7 @@ local function spawnEnemy(marker: BasePart, liveFolder: Instance)
 	end
 	-- templates pivot at the feet (the marker sits 3 studs above the street); generated rigs pivot at the root
 	local lift = template and (-3 + 0.1) or 0.5
-	npc:PivotTo(CFrame.new(spot + Vector3.new(0, lift, 0)) * CFrame.Angles(0, math.random() * math.pi * 2, 0))
+	npc:PivotTo(CFrame.new(spot + Vector3.new(0, lift, 0)) * CFrame.Angles(0, marker:GetAttribute("Yaw") or math.random() * math.pi * 2, 0))
 	npc:SetAttribute("Kind", kind)
 	npc:SetAttribute("Hotspot", marker:GetAttribute("Hotspot"))
 	npc.Parent = liveFolder
@@ -1055,6 +1110,10 @@ local function spawnEnemy(marker: BasePart, liveFolder: Instance)
 		align.Enabled = false
 		ragdoll(npc)
 		task.delay(5, function() if npc.Parent then npc:Destroy() end end)
+		if marker:GetAttribute("ModSpawn") then
+			task.delay(5, function() if marker.Parent then marker:Destroy() end end) -- mod spawns don't come back
+			return
+		end
 		task.delay(def.Respawn, function()
 			-- one living enemy per marker, ever
 			local cur = markerLive[marker]
@@ -1223,6 +1282,45 @@ local function think(npc: Model, b, now: number)
 	if b.walk then b.walk:AdjustWeight(math.clamp(sp / 6, 0.01, 1), 0.15); b.walk:AdjustSpeed(math.max(sp / 14, 0.4)) end
 	-- staggered (parried / guard broken)
 	if (hum:GetAttribute("ApacheStunUntil") or 0) > now then hum:MoveTo(root.Position) return end
+	-- the Guard never swings: guard up, facing the nearest fighter, shuffling in at blocking speed.
+	-- Passive enemies (mod panel toggle) do the same without moving: they keep their weapon out and their reflexes,
+	-- but never attack, so you can test hits on them in peace.
+	if def.Defense == "Block" or npc:GetAttribute("Passive") then
+		local target, dist = nearestPlayer(root.Position, math.max(def.Aggro, 60))
+		local wantMode = def.Defense == "Block" and "Knuckles" or (target and def.Mode or nil)
+		if npc:GetAttribute("ApacheMode") ~= wantMode then npcSetMode(npc, wantMode) end
+		if def.Defense == "Block" then
+			local dB = defOf(npc)
+			if not dB.blocking then
+				dB.blocking, dB.blockStart = true, now - 1 -- held, not freshly raised: hits are blocked, never parried
+				npc:SetAttribute("Blocking", true)
+			end
+		end
+		local troot = target and target:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if troot then
+			local flat = Vector3.new(troot.Position.X - root.Position.X, 0, troot.Position.Z - root.Position.Z)
+			if flat.Magnitude > 0.1 then
+				hum.AutoRotate = false
+				b.align.CFrame = CFrame.lookAt(Vector3.zero, flat.Unit)
+				b.align.Enabled = true
+			end
+			if not npc:GetAttribute("Passive") and dist > 5 then
+				hum.WalkSpeed = def.Speed * DEF.BlockSpeedMul
+				safeMove(npc, b, troot.Position)
+			else
+				hum:MoveTo(root.Position)
+			end
+		else
+			b.align.Enabled = false
+			hum.AutoRotate = true
+			hum:MoveTo(root.Position)
+		end
+		if now - b.ownerAt > 3 then
+			b.ownerAt = now
+			if root:GetNetworkOwner() ~= nil then pcall(function() root:SetNetworkOwner(nil) end) end
+		end
+		return
+	end
 	-- leashed: walk home and recover before taking another fight
 	if b.returning then
 		if (root.Position - b.home).Magnitude < 8 then b.returning = false; hum.Health = hum.MaxHealth
@@ -1394,6 +1492,132 @@ RunService.Heartbeat:Connect(function(dt)
 		if near or (b.provokedUntil and now < b.provokedUntil) then think(npc, b, now) elseif npc:GetAttribute("ApacheMode") then npcSetMode(npc, nil); b.engaged = false end
 	end
 end)
+
+-- Mod panel (Config.ModUserIds only): spawn any enemy kind or a training dummy in front of you, toggle passive
+-- enemies, clear what you spawned. The panel UI (ServerStorage.ApacheModPanel) is only ever given to those accounts,
+-- and every request is checked here again.
+do
+	local SS = game:GetService("ServerStorage")
+	local function isMod(p: Player): boolean
+		return table.find(Config.ModUserIds or {}, p.UserId) ~= nil
+	end
+	local remote = Remotes:FindFirstChild("ModAction") :: RemoteFunction?
+	if not remote then
+		remote = Instance.new("RemoteFunction")
+		;(remote :: RemoteFunction).Name = "ModAction"
+		;(remote :: RemoteFunction).Parent = Remotes
+	end
+	local spawned = workspace:FindFirstChild("ModSpawned") or Instance.new("Folder")
+	spawned.Name = "ModSpawned"
+	spawned.Parent = workspace
+	local marks = spawned:FindFirstChild("Markers") or Instance.new("Folder")
+	marks.Name = "Markers"
+	marks.Parent = spawned
+	local passive = false
+	local DUMMIES = { { "Dummy1", "Training Dummy" }, { "Dummy2", "Moving Dummy" } }
+	-- a floor point `dist` studs in front of the character, and the flat direction they face
+	local function inFront(char: Model, dist: number): (Vector3?, Vector3?)
+		local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not root then return nil, nil end
+		local lv = root.CFrame.LookVector
+		local look = Vector3.new(lv.X, 0, lv.Z)
+		look = look.Magnitude > 0.05 and look.Unit or Vector3.new(0, 0, -1)
+		local p = root.Position + look * dist
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { char, spawned }
+		params.RespectCanCollide = true
+		local hit = workspace:Raycast(p + Vector3.new(0, 6, 0), Vector3.new(0, -40, 0), params)
+		return Vector3.new(p.X, hit and hit.Position.Y or root.Position.Y - 3, p.Z), look
+	end
+	local function list()
+		local enemies = {}
+		for _, e in ipairs(Config.ModEnemies or {}) do
+			local def = ENEMY[e[1]]
+			if def then table.insert(enemies, { id = e[1], title = def.Title, note = e[2] }) end
+		end
+		local dummies = {}
+		for _, d in ipairs(DUMMIES) do table.insert(dummies, { id = d[1], title = d[2] }) end
+		return { enemies = enemies, dummies = dummies, passive = passive }
+	end
+	;(remote :: RemoteFunction).OnServerInvoke = function(player: Player, action: any, arg: any)
+		if not isMod(player) then return false, "Not allowed" end
+		if action == "List" then return true, list() end
+		local char = player.Character
+		if action == "Enemy" then
+			local def = typeof(arg) == "string" and ENEMY[arg]
+			if not def then return false, "Unknown enemy" end
+			local pos, look = inFront(char, 12)
+			if not pos or not look then return false, "Spawn yourself first" end
+			local m = Instance.new("Part")
+			m.Name = arg
+			m.Anchored, m.CanCollide, m.CanQuery, m.CanTouch = true, false, false, false
+			m.Transparency = 1
+			m.Size = Vector3.one
+			m.Position = pos + Vector3.new(0, 3, 0) -- markers sit 3 studs above the floor (spawnEnemy's lift)
+			m:SetAttribute("Kind", arg)
+			m:SetAttribute("ModSpawn", true)
+			m:SetAttribute("Yaw", math.atan2(look.X, look.Z)) -- facing you
+			m.Parent = marks
+			spawnEnemy(m, spawned)
+			local npc = markerLive[m]
+			if not npc then m:Destroy() return false, "Couldn't spawn " .. def.Title end
+			if passive then npc:SetAttribute("Passive", true) end
+			return true, def.Title .. " spawned"
+		elseif action == "Dummy" then
+			local templates = SS:FindFirstChild("DummyTemplates")
+			local t = templates and typeof(arg) == "string" and templates:FindFirstChild(arg)
+			if not (t and t:IsA("Model")) then return false, "Unknown dummy" end
+			local pos, look = inFront(char, 10)
+			if not pos or not look then return false, "Spawn yourself first" end
+			local dmy = t:Clone()
+			local cf, size = t:GetBoundingBox()
+			local above = t:GetPivot().Position.Y - (cf.Position.Y - size.Y / 2)
+			local at = pos + Vector3.new(0, above + 0.05, 0)
+			dmy:PivotTo(CFrame.lookAt(at, at - look))
+			dmy.Parent = spawned
+			local hum = dmy:FindFirstChildOfClass("Humanoid")
+			if hum then
+				hum.Died:Connect(function() task.delay(3, function() if dmy.Parent then dmy:Destroy() end end) end)
+				if dmy:GetAttribute("Patrol") then
+					local home = dmy:GetPivot()
+					task.spawn(function()
+						local side = 1
+						while hum.Parent and hum.Health > 0 do
+							hum:MoveTo(home.Position + home.RightVector * 8 * side)
+							side = -side
+							task.wait(2.2)
+						end
+					end)
+				end
+			end
+			return true, "Dummy spawned"
+		elseif action == "Passive" then
+			passive = arg == true
+			for _, c in ipairs(spawned:GetChildren()) do
+				if c:IsA("Model") and c:GetAttribute("Kind") then c:SetAttribute("Passive", passive or nil) end
+			end
+			return true, passive and "Spawned enemies won't attack" or "Spawned enemies fight back"
+		elseif action == "Clear" then
+			local n = 0
+			for _, c in ipairs(spawned:GetChildren()) do
+				if c ~= marks then n += 1; c:Destroy() end
+			end
+			marks:ClearAllChildren()
+			return true, ("Cleared %d"):format(n)
+		end
+		return false, "Bad action"
+	end
+	-- the panel itself only goes to mods
+	local function give(p: Player)
+		local panel = SS:FindFirstChild("ApacheModPanel")
+		if not (panel and isMod(p)) then return end
+		local pg = p:WaitForChild("PlayerGui", 30)
+		if pg and not pg:FindFirstChild("ApacheModPanel") then panel:Clone().Parent = pg end
+	end
+	Players.PlayerAdded:Connect(give)
+	for _, p in ipairs(Players:GetPlayers()) do task.spawn(give, p) end
+end
 
 ------------------------------------------------------------------ lifecycle
 local function onCharacter(player: Player, char: Model)

@@ -76,6 +76,15 @@
   },
   {
     "class": "LocalScript",
+    "file": "scripts/ServerStorage/ApacheModPanel/ModPanelClient.client.luau",
+    "path": [
+      "ServerStorage",
+      "ApacheModPanel",
+      "ModPanelClient"
+    ]
+  },
+  {
+    "class": "LocalScript",
     "file": "scripts/ServerStorage/DummyTemplates/Dummy1/Animate.client.luau",
     "path": [
       "ServerStorage",

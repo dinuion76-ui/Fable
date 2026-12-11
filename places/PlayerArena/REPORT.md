@@ -2,8 +2,8 @@
 
 ## Overview
 
-- 11569 instances, 5451 parts (104 MeshPart, 0 UnionOperation, 4891 Part, 447 WedgePart)
-- 67 Humanoids, 28 scripts (5 Script, 13 LocalScript, 10 ModuleScript), 2 Tools, 90 Animations, 0 Sounds
+- 11571 instances, 5451 parts (104 MeshPart, 0 UnionOperation, 4891 Part, 447 WedgePart)
+- 67 Humanoids, 29 scripts (5 Script, 14 LocalScript, 10 ModuleScript), 2 Tools, 90 Animations, 0 Sounds
 - 64 PointLights / SpotLights / SurfaceLights
 - Workspace: StreamingEnabled = true
 - Player avatar type (StarterPlayer.GameSettingsAvatar): Enum.GameAvatarType.R15
@@ -134,13 +134,13 @@
 | StarterPlayer.StarterPlayerScripts.ApachePerf | LocalScript | 62 | Ambience, CollectionService |
 | StarterPlayer.StarterPlayerScripts.ApacheMouseLock | LocalScript | 77 | Humanoid, Apache |
 | StarterPlayer.StarterPlayerScripts.ApacheMovement | ModuleScript | 442 | Raycast, RemoteEvent, Humanoid, Apache |
-| StarterPlayer.StarterPlayerScripts.ApacheUI | ModuleScript | 2088 | TweenService, RemoteEvent, Lighting, Humanoid, Boss, Apache |
-| StarterPlayer.StarterPlayerScripts.ApacheClient | LocalScript | 1681 | Raycast, TweenService, RemoteEvent, Humanoid, NPC, Boss, Apache, CollectionService |
+| StarterPlayer.StarterPlayerScripts.ApacheUI | ModuleScript | 2124 | TweenService, RemoteEvent, Lighting, Humanoid, Boss, Arena, Apache |
+| StarterPlayer.StarterPlayerScripts.ApacheClient | LocalScript | 1690 | Raycast, TweenService, RemoteEvent, Humanoid, NPC, Boss, Apache, CollectionService |
 | StarterPlayer.StarterCharacter.Animate | LocalScript | 586 | Animator, LoadAnimation, Humanoid |
 | ReplicatedStorage.Apache.Keybinds | ModuleScript | 93 | Apache |
 | ReplicatedStorage.Apache.MapData | ModuleScript | 90 | Apache |
-| ReplicatedStorage.Apache.Config | ModuleScript | 407 | DataStore, NPC, Boss, Apache, LiegeNPCs |
-| ServerScriptService.ApacheServer | Script | 1458 | PathfindingService, Animator, LoadAnimation, ProximityPrompt, Raycast, GetPartBoundsInBox, RemoteEvent, Humanoid, NPC, Boss, Apache, LiegeNPCs, CollectionService, SetNetworkOwner |
+| ReplicatedStorage.Apache.Config | ModuleScript | 428 | DataStore, NPC, Boss, Apache, LiegeNPCs |
+| ServerScriptService.ApacheServer | Script | 1682 | PathfindingService, Animator, LoadAnimation, ProximityPrompt, Raycast, GetPartBoundsInBox, RemoteEvent, Humanoid, NPC, Boss, Apache, LiegeNPCs, CollectionService, SetNetworkOwner |
 | ServerScriptService.DummyService | Script | 36 | Humanoid |
 | ServerScriptService.ApacheEconomy | ModuleScript | 429 | RemoteEvent, DataStore, Humanoid, NPC, Boss, Apache |
 | ServerScriptService.LiegeAmbience | Script | 119 | Lighting, Apache, Ambience, CollectionService |
@@ -148,6 +148,7 @@
 | ServerScriptService.AvatarLooks | Script | 30 | Humanoid |
 | ServerStorage.LiegeDuelGenerator | ModuleScript | 991 | Apache, Ambience |
 | ServerStorage.LiegeNPCs.NPCCatalog | ModuleScript | 816 | NPC, Boss, Arena, Apache |
+| ServerStorage.ApacheModPanel.ModPanelClient | LocalScript | 156 | TweenService, Apache |
 | ServerStorage.DummyTemplates.Dummy3.Animate | LocalScript | 972 | Animator, LoadAnimation, Humanoid |
 | ServerStorage.DummyTemplates.Dummy2.Animate | LocalScript | 972 | Animator, LoadAnimation, Humanoid |
 | ServerStorage.DummyTemplates.Dummy1.Animate | LocalScript | 972 | Animator, LoadAnimation, Humanoid |

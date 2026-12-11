@@ -62,6 +62,8 @@ ServerScriptService [ServerScriptService]
   LiegeAmbience [Script]
   LiegeTownsfolk [Script]
 ServerStorage [ServerStorage]
+  ApacheModPanel [ScreenGui]
+    ModPanelClient [LocalScript]
   ApacheRevolverSource [Model] {RBX_ReimportId=5f50d24c-049e-4420-a464-ff2ee0145caa}
     Sketchfab_model [Model]
       cf4f617a5d8a474791e50ced82277524.fbx [Model]

@@ -70,14 +70,14 @@ Config.Stamina = {
 	SprintSpeed = 25,
 	SprintDrain = 12.8, -- per second while sprinting and moving (was 16)
 	ExhaustedSpeedMul = 0.8,
-	JumpCost = 7.2,
-	-- all action costs are 90% of their first values
+	JumpCost = 6.12,
+	-- action costs: 90% of their first values, then 85% of that (2026-12-11). Sprint drain is not an action.
 	Costs = {
-		Gun = 3.6,
-		Knife = 12.6,
-		Knuckles = 9,
-		KnucklesFinisher = 16.2, -- every 3rd punch
-		Swap = 1.8,
+		Gun = 3.06,
+		Knife = 10.71,
+		Knuckles = 7.65,
+		KnucklesFinisher = 13.77, -- every 3rd punch
+		Swap = 1.53,
 	},
 }
 
@@ -311,8 +311,8 @@ Config.ModeIcons = { Gun = "rbxassetid://96877776423512", Knife = "rbxassetid://
 -- F: knuckles = hold to block (perfect block in the first ParryWindow parries), knife = weave / dodge with i-frames
 Config.Defense = {
 	Key = Enum.KeyCode.F,
-	BlockMelee = 0.25, BlockGun = 0.6, BlockCost = 6.3, BlockSpeedMul = 0.55, ParryWindow = 0.22, ParryStun = 0.8,
-	DodgeTime = 0.32, DodgeSpeed = 52, DodgeCooldown = 0.75, DodgeCost = 10.8, DodgeRefund = 8,
+	BlockMelee = 0.25, BlockGun = 0.6, BlockCost = 5.36, BlockSpeedMul = 0.55, ParryWindow = 0.22, ParryStun = 0.8,
+	DodgeTime = 0.32, DodgeSpeed = 52, DodgeCooldown = 0.75, DodgeCost = 9.18, DodgeRefund = 8,
 }
 -- a melee strike thrown straight out of a dash or slide hits harder
 Config.Momentum = { Window = 0.4, Mul = 1.3 }
@@ -333,15 +333,36 @@ Config.Enemies = {
 	Pistolier = { Title = "Apache Pistolier", Template = "ApacheGunman", Mode = "Gun", Health = 90, Speed = 15, DamageMul = 0.5, GunDamage = 9, Spread = 4,
 		Cooldown = 1.35, Aggro = 90, Skin = "gunmetal", Shirt = Color3.fromRGB(86, 70, 52), Pants = Color3.fromRGB(44, 40, 36),
 		Scarf = Color3.fromRGB(170, 40, 40), Respawn = 30 },
+	-- defensive kinds (Defense = the reflex ApacheServer gives them):
+	--  Block: never swings, keeps the knuckle guard up and shuffles in (hits from the front: 25% melee / 60% gun)
+	--  Parry: a brawler that turns ParryChance of your melee hits from the front into parries (you're staggered)
+	--  Weave: a knife fighter that slips WeaveChance of melee hits (WeaveChanceGun of shots) with a sidestep
+	Guard = { Title = "Apache Guard", Template = "ApacheBrawler", Mode = "Knuckles", Defense = "Block", Scale = 1.08, Health = 150, Speed = 13,
+		DamageMul = 0.5, Cooldown = 1.2, Aggro = 70, Skin = "gunmetal", Shirt = Color3.fromRGB(70, 74, 82), Pants = Color3.fromRGB(40, 40, 44),
+		Scarf = Color3.fromRGB(150, 30, 34), Respawn = 30 },
+	Duelist = { Title = "Apache Duelist", Template = "ApacheBrawler", Mode = "Knuckles", Defense = "Parry", ParryChance = 0.75, ParryCooldown = 0.6,
+		Health = 130, Speed = 15, DamageMul = 0.55, Cooldown = 1.1, Aggro = 70, Skin = "classic", Shirt = Color3.fromRGB(120, 96, 70),
+		Pants = Color3.fromRGB(50, 42, 36), Scarf = Color3.fromRGB(196, 150, 60), Respawn = 30 },
+	Weaver = { Title = "Apache Weaver", Template = "ApacheKnife", Mode = "Knife", Defense = "Weave", WeaveChance = 0.65, WeaveChanceGun = 0.35,
+		Health = 85, Speed = 19, DamageMul = 0.5, Cooldown = 1.0, Aggro = 75, Skin = "gunmetal", Shirt = Color3.fromRGB(30, 30, 36),
+		Pants = Color3.fromRGB(30, 30, 34), Scarf = Color3.fromRGB(60, 120, 170), Respawn = 30 },
+}
+-- the mod panel (spawn enemies / dummies in front of you) only exists for these accounts; the server checks it on every action
+Config.ModUserIds = { 446191639 }
+-- panel order + one-line notes
+Config.ModEnemies = {
+	{ "Lookout", "Knife, scarf over the face" }, { "Cutthroat", "Knife, lunges" }, { "Bruiser", "Knuckles, knockback, finisher" },
+	{ "Pistolier", "Revolver, keeps range, knife up close" }, { "Chef", "Boss: switches all three modes" },
+	{ "Guard", "Always holds the block" }, { "Duelist", "Parries your melee hits" }, { "Weaver", "Weaves through hits with the knife" },
 }
 
 -- movement system (ApacheMovement): E dash, LeftControl slide while running, Space vault over waist-high cover
 Config.Movement = {
 	DashKey = Enum.KeyCode.E, SlideKey = Enum.KeyCode.LeftControl,
-	DashSpeed = 64, DashTime = 0.22, DashCooldown = 1.25, DashCost = 12.6,
+	DashSpeed = 64, DashTime = 0.22, DashCooldown = 1.25, DashCost = 10.71,
 	-- slide: 0.6 s covers 80% of the old 0.75 s slide's distance (same speed curve, scaled in time)
-	SlideSpeed = 46, SlideTime = 0.6, SlideCooldown = 1.0, SlideCost = 9, SlideMinSpeed = 14,
-	VaultUp = 24, VaultForward = 26, VaultCost = 5.4, VaultMaxHeight = 4.6, VaultMinHeight = 1.4,
+	SlideSpeed = 46, SlideTime = 0.6, SlideCooldown = 1.0, SlideCost = 7.65, SlideMinSpeed = 14,
+	VaultUp = 24, VaultForward = 26, VaultCost = 4.59, VaultMaxHeight = 4.6, VaultMinHeight = 1.4,
 }
 
 function Config.Get(mode: string?)

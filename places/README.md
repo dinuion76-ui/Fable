@@ -1,14 +1,14 @@
 # Places from Studio
 
 `PlayerArena.rbxl` is an untouched copy of the PlayerArena place as saved from Studio
-(SHA-256 `28e3f453…1eb4c4`). Treat it as the master: tools read it, nothing writes to it.
+(SHA-256 `4e1fe238…a5069d`, saved 2026-12-11). Treat it as the master: tools read it, nothing writes to it.
 
 `PlayerArena/` is the same place as text, for reading and editing from anywhere:
 
 | Path | What it is |
 |---|---|
-| `scripts/` | All 28 scripts, one file each, in the place's own folder layout. `.server.luau` = Script, `.client.luau` = LocalScript, `.luau` = ModuleScript. |
-| `tree.txt` | An outline of all 11,569 instances: name, class, attributes and tags (not part positions or sizes). |
+| `scripts/` | All 29 scripts, one file each, in the place's own folder layout. `.server.luau` = Script, `.client.luau` = LocalScript, `.luau` = ModuleScript. |
+| `tree.txt` | An outline of all 11,571 instances: name, class, attributes and tags (not part positions or sizes). |
 | `REPORT.md` | What the place contains: maps, characters, tools, lighting, and what each script uses. |
 | `manifest.json` | Which file belongs to which script; used by the tool below. |
 

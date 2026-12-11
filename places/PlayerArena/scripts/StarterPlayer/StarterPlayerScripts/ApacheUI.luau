@@ -1218,6 +1218,8 @@ for i, it in ipairs(Config.Shop.Items) do
 		styleRow(e)
 	end)
 	btn.Activated:Connect(function()
+		if UI.crate.phase == "roll" then return end -- a crate is rolling: the pane is busy
+		UI.crate.endReveal() -- a drop on show gives way to the new pick
 		hl.ImageTransparency = 0.55
 		selectItem(it.Id, true)
 	end)
@@ -1287,9 +1289,21 @@ refreshPane = function(animate: boolean)
 			trailFx.ImageTransparency = 0
 			wipe(trailFx, true, 0.5)
 		end
-		paneEnso.Rotation = -40
-		tween(paneEnso, 0.85, { Rotation = 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+		paneEnso.Rotation = -35
+		tween(paneEnso, 0.45, { Rotation = 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 	end
+end
+
+-- phases: "roll" (highlight running; the pane is locked) -> "reveal" (the drop on show for 3 s) -> nil.
+-- Opening again, picking another row or tab during a reveal ends it and puts the odds list back first.
+function UI.crate.endReveal()
+	if UI.crate.phase ~= "reveal" then return end
+	UI.crate.gen += 1 -- cancels the pending end-of-reveal
+	UI.crate.phase = nil
+	UI.crate.busy = false
+	paneEnso.ImageColor3 = INK.crimson
+	trailFx.ImageTransparency = 1
+	vpWorld:ClearAllChildren(); vp.model = nil
 end
 
 -- the roll: a highlight runs down the odds list, slows, and stops on what the server rolled; then the drop is shown
@@ -1297,6 +1311,8 @@ function UI.crate.reel(it: any, res: any, done: () -> ())
 	UI.crate.gen += 1
 	local g = UI.crate.gen
 	UI.crate.busy = true
+	UI.crate.phase = "roll"
+	UI.crate.frame.Visible = true
 	local idx = 1
 	for i, e in ipairs(it.Pool) do if e[1] == res.item then idx = i end end
 	local n = #UI.crate.rows
@@ -1312,9 +1328,13 @@ function UI.crate.reel(it: any, res: any, done: () -> ())
 		local drop = Config.ShopItem(res.item)
 		if UI.crate.rows[idx] then UI.crate.rows[idx].BackgroundTransparency = 0 end
 		task.wait(0.35)
-		if g ~= UI.crate.gen or not drop then UI.crate.busy = false; done() return end
+		if g ~= UI.crate.gen then return end
+		if not drop then UI.crate.busy = false; UI.crate.phase = nil; done() return end
 		-- reveal
+		UI.crate.phase = "reveal"
 		UI.crate.frame.Visible = false
+		vpWorld:ClearAllChildren(); vp.model = nil
+		trailFx.ImageTransparency = 1
 		pName.Text = track(UI.up(drop.Name), 2)
 		pRarity.Text = track(UI.up(drop.Rarity) .. (res.dup and "  ·  DUPLICATE" or "  ·  NEW"), 3)
 		pRarity.TextColor3 = RARITY[drop.Rarity] or INK.bone
@@ -1335,10 +1355,11 @@ function UI.crate.reel(it: any, res: any, done: () -> ())
 		tween(sEmblemScale, 0.7, { Scale = 1 }, Enum.EasingStyle.Elastic)
 		paneEnso.ImageColor3 = RARITY[drop.Rarity] or INK.crimson
 		paneEnso.Rotation = -90
-		tween(paneEnso, 0.8, { Rotation = 0 }, QUINT)
+		tween(paneEnso, 0.6, { Rotation = 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 		done()
 		task.wait(3)
 		if g ~= UI.crate.gen then return end
+		UI.crate.phase = nil
 		UI.crate.busy = false
 		paneEnso.ImageColor3 = INK.crimson
 		trailFx.ImageTransparency = 1
@@ -1412,7 +1433,11 @@ local function setTab(cat: string, animate: boolean)
 	refreshPane(animate)
 	list.CanvasPosition = Vector2.zero
 end
-for name, t in pairs(tabs) do t.button.Activated:Connect(function() if activeTab ~= name and not UI.crate.busy then setTab(name, true) end end) end
+for name, t in pairs(tabs) do t.button.Activated:Connect(function()
+	if activeTab == name or UI.crate.phase == "roll" then return end
+	UI.crate.endReveal()
+	setTab(name, true)
+end) end
 for _, a in ipairs({ "Coins", "Level", "Owned", "Skin", "Trail", "CratesRestricted" }) do
 	player:GetAttributeChangedSignal(a):Connect(function() if UI.shopOpen then refreshAll() end end)
 end
@@ -1437,6 +1462,11 @@ action.Activated:Connect(function()
 	end
 	if st == "open" then
 		busy = true
+		-- the last drop is still on show: put this crate's odds back before rolling again (no overlap)
+		if UI.crate.phase == "reveal" then
+			UI.crate.endReveal()
+			refreshPane(false)
+		end
 		UI.crate.busy = true -- hold the odds list as it is (the coin / owned updates land before the roll)
 		local ok, res = ShopRemote:InvokeServer("Open", it.Id)
 		if not ok or type(res) ~= "table" then
@@ -1469,7 +1499,7 @@ action.Activated:Connect(function()
 		sEmblemScale.Scale = 1.25
 		tween(sEmblemScale, 0.6, { Scale = 1 }, Enum.EasingStyle.Elastic)
 		sEnso.Rotation = -90
-		tween(sEnso, 0.7, { Rotation = 0 }, QUINT)
+		tween(sEnso, 0.55, { Rotation = 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 		wipe(actionBar, true, 0.4)
 	else
 		flashMsg(tostring(res), false)
@@ -1488,6 +1518,7 @@ function UI.setShop(open: boolean)
 	shopGen += 1
 	local gen = shopGen
 	if open then
+		UI.crate.endReveal()
 		selected = {} -- reopen on whatever is equipped
 		shopGui.Enabled = true
 		UserInputService.MouseIconEnabled = true
@@ -1509,7 +1540,7 @@ function UI.setShop(open: boolean)
 		tween(sEmblemScale, 0.55, { Scale = 1 }, BACK, OUT, 0.12)
 		tween(sEmblem, 0.7, { Rotation = 0 }, QUINT, OUT, 0.12)
 		sEnso.Rotation = -140
-		tween(sEnso, 1.0, { Rotation = 0 }, QUINT, OUT, 0.12)
+		tween(sEnso, 0.8, { Rotation = 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0.12)
 		-- header slides in
 		for i, l in ipairs({ title, subtitle }) do
 			local home = l.Position
@@ -1528,10 +1559,11 @@ function UI.setShop(open: boolean)
 		tween(viewport, 0.5, { ImageTransparency = 0 }, QUAD, OUT, 0.42)
 		if activeTab == "Trails" then trailFx.ImageTransparency = 0; wipe(trailFx, true, 0.6, 0.42) end
 		-- the preview's red circle unwinds into place: eased at both ends and fading in, so it glides instead of snapping
-		paneEnso.Rotation = -80
+		-- the preview's red circle: a quick, even unwind that glides to a stop (Sine out: no slow start, no hard snap)
+		paneEnso.Rotation = -70
 		paneEnso.ImageTransparency = 1
-		tween(paneEnso, 1.4, { Rotation = 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 0.25)
-		tween(paneEnso, 0.7, { ImageTransparency = 0.5 }, QUAD, OUT, 0.25)
+		tween(paneEnso, 0.75, { Rotation = 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0.15)
+		tween(paneEnso, 0.45, { ImageTransparency = 0.5 }, QUAD, OUT, 0.15)
 		actionScale.Scale = 0.8
 		tween(actionScale, 0.5, { Scale = 1 }, BACK, OUT, 0.5)
 		wipe(actionBar, true, 0.5, 0.5)
@@ -1699,7 +1731,11 @@ local function buildMap()
 			local t = text({ Text = track(UI.up(label), 1), TextSize = k == "team" and 14 or (big and 12 or 10), FontFace = big and F_BOLD or F_REG,
 				TextColor3 = big and INK.bone or INK.dim, TextStrokeColor3 = INK.black, TextStrokeTransparency = 0.4, AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromOffset(px + sw / 2, pz + sd / 2), ZIndex = 7, Parent = field })
-			if k == "water" then t.Rotation = 0; t.Position = UDim2.fromOffset(px + sw * 0.055, pz + sd / 2) end
+			if k == "water" then
+				-- a tall river (Arena's Meuse) reads down its length; a wide canal (Le Bief) along it, near the left edge
+				if sd > sw then t.Rotation = 90; t.Position = UDim2.fromOffset(px + sw / 2, pz + sd * 0.72)
+				else t.Rotation = 0; t.Position = UDim2.fromOffset(px + sw * 0.055, pz + sd / 2) end
+			end
 			if k == "zone" and sd > sw * 2.5 then t.Rotation = 90 end -- long thin streets read along their length
 			if k == "bridge" then t.Position = UDim2.fromOffset(px + sw / 2, pz - 8) end
 			if k == "team" then
