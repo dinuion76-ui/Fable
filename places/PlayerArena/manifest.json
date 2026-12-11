@@ -1,0 +1,249 @@
+[
+  {
+    "class": "ModuleScript",
+    "file": "scripts/ReplicatedStorage/Apache/Config.luau",
+    "path": [
+      "ReplicatedStorage",
+      "Apache",
+      "Config"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/ReplicatedStorage/Apache/Keybinds.luau",
+    "path": [
+      "ReplicatedStorage",
+      "Apache",
+      "Keybinds"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/ReplicatedStorage/Apache/MapData.luau",
+    "path": [
+      "ReplicatedStorage",
+      "Apache",
+      "MapData"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/ServerScriptService/ApacheEconomy.luau",
+    "path": [
+      "ServerScriptService",
+      "ApacheEconomy"
+    ]
+  },
+  {
+    "class": "Script",
+    "file": "scripts/ServerScriptService/ApacheServer.server.luau",
+    "path": [
+      "ServerScriptService",
+      "ApacheServer"
+    ]
+  },
+  {
+    "class": "Script",
+    "file": "scripts/ServerScriptService/AvatarLooks.server.luau",
+    "path": [
+      "ServerScriptService",
+      "AvatarLooks"
+    ]
+  },
+  {
+    "class": "Script",
+    "file": "scripts/ServerScriptService/DummyService.server.luau",
+    "path": [
+      "ServerScriptService",
+      "DummyService"
+    ]
+  },
+  {
+    "class": "Script",
+    "file": "scripts/ServerScriptService/LiegeAmbience.server.luau",
+    "path": [
+      "ServerScriptService",
+      "LiegeAmbience"
+    ]
+  },
+  {
+    "class": "Script",
+    "file": "scripts/ServerScriptService/LiegeTownsfolk.server.luau",
+    "path": [
+      "ServerScriptService",
+      "LiegeTownsfolk"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/ServerStorage/DummyTemplates/Dummy1/Animate.client.luau",
+    "path": [
+      "ServerStorage",
+      "DummyTemplates",
+      "Dummy1",
+      "Animate"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/ServerStorage/DummyTemplates/Dummy2/Animate.client.luau",
+    "path": [
+      "ServerStorage",
+      "DummyTemplates",
+      "Dummy2",
+      "Animate"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/ServerStorage/DummyTemplates/Dummy3/Animate.client.luau",
+    "path": [
+      "ServerStorage",
+      "DummyTemplates",
+      "Dummy3",
+      "Animate"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/ServerStorage/LiegeDuelGenerator.luau",
+    "path": [
+      "ServerStorage",
+      "LiegeDuelGenerator"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/ServerStorage/LiegeNPCs/NPCCatalog.luau",
+    "path": [
+      "ServerStorage",
+      "LiegeNPCs",
+      "NPCCatalog"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterCharacter/Animate.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterCharacter",
+      "Animate"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheAmbienceClient.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheAmbienceClient"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheAudio.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheAudio"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheClient.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheClient"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheCooldowns.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheCooldowns"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheJournal.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheJournal"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheMouseLock.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheMouseLock"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheMovement.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheMovement"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApachePerf.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApachePerf"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheTextStyle.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheTextStyle"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheTownsfolkClient.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheTownsfolkClient"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheUI.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheUI"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/TestService/RobloxLSP_Settings.luau",
+    "path": [
+      "TestService",
+      "RobloxLSP_Settings"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/Workspace/LiegeAmbience/AmbienceCore.luau",
+    "path": [
+      "Workspace",
+      "LiegeAmbience",
+      "AmbienceCore"
+    ]
+  }
+]

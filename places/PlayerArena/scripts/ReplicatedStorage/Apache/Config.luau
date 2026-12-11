@@ -1,0 +1,406 @@
+--!strict
+-- Apache Revolver: shared tuning + design tokens.
+-- Colors match the Figma HUD ("Apache Revolver – Mode HUD") and drive the player outline.
+local Config = {}
+
+Config.ToolName = "ApacheRevolver"
+
+Config.Order = { "Gun", "Knife", "Knuckles" }
+
+Config.Modes = {
+	Gun = {
+		Label = "GUN",
+		Key = Enum.KeyCode.X,
+		KeyText = "X",
+		Color = Color3.fromHex("#FF4F6D"),
+		Color2 = Color3.fromHex("#FF9F43"), -- UI gradient end
+		Icon = "rbxassetid://124779627573520", -- Icon_Gun.png
+		Damage = 24,
+		HeadshotMultiplier = 1.6,
+		Range = 220,
+		Cooldown = 0.32,
+		SpreadDegrees = 1.2,
+		ClipSize = 6,
+		ReloadTime = 1.6,
+	},
+	Knife = {
+		Label = "KNIFE",
+		Key = Enum.KeyCode.C,
+		KeyText = "C",
+		Color = Color3.fromHex("#2FE6FF"),
+		Color2 = Color3.fromHex("#6C5CFF"),
+		Icon = "rbxassetid://82646157425071", -- Icon_Knife.png
+		Damage = 20,
+		BackstabMultiplier = 2,
+		Range = 6.5,
+		ArcDegrees = 110,
+		Cooldown = 0.42,
+		Lunge = 18, -- forward velocity burst on each slash
+	},
+	Knuckles = {
+		Label = "KNUCKLES",
+		Key = Enum.KeyCode.V,
+		KeyText = "V",
+		Color = Color3.fromHex("#FFC21A"),
+		Color2 = Color3.fromHex("#FF6B00"),
+		Icon = "rbxassetid://113206407880464", -- Icon_Knuckles.png
+		Damage = 13,
+		FinisherDamage = 26, -- every 3rd punch in a combo
+		Range = 6.5, -- was 5: punches connect from a step further out
+		ArcDegrees = 96,
+		Lunge = 11, -- forward step on each punch (smaller than the knife's)
+		Cooldown = 0.3,
+		ComboWindow = 0.9,
+		Knockback = 22, -- small push so the 3-hit combo can chain
+		FinisherKnockback = 30,
+		StunTime = 0.45,
+	},
+}
+
+Config.SwapCooldown = 0.22
+
+-- Stamina (server-authoritative, stored as character attributes Stamina / MaxStamina).
+-- Melee costs more than shooting; knife slashes (with their lunge) cost the most.
+Config.Stamina = {
+	Max = 100,
+	Regen = 24, -- per second
+	RegenDelay = 0.75, -- seconds after the last spend before regen starts
+	ExhaustedRecover = 30, -- after hitting 0 you can't sprint again until back to this
+	WalkSpeed = 16,
+	SprintSpeed = 25,
+	SprintDrain = 12.8, -- per second while sprinting and moving (was 16)
+	ExhaustedSpeedMul = 0.8,
+	JumpCost = 7.2,
+	-- all action costs are 90% of their first values
+	Costs = {
+		Gun = 3.6,
+		Knife = 12.6,
+		Knuckles = 9,
+		KnucklesFinisher = 16.2, -- every 3rd punch
+		Swap = 1.8,
+	},
+}
+
+-- Vitals HUD colours (v3 "neon glass": every bar is a two-stop gradient)
+Config.Vitals = {
+	Health = Color3.fromHex("#3CFF8F"),
+	Health2 = Color3.fromHex("#00E5D1"),
+	HealthLow = Color3.fromHex("#FF3D5A"),
+	Stamina = Color3.fromHex("#B26BFF"),
+	Stamina2 = Color3.fromHex("#FF5CD6"),
+	StaminaEmpty = Color3.fromHex("#FF3D5A"),
+}
+
+-- UI v3 tokens
+Config.UI = {
+	Glass = Color3.fromHex("#0A0C18"),
+	Ink = Color3.fromHex("#F4F6FF"),
+	Coin = Color3.fromHex("#FFD23F"),
+	Coin2 = Color3.fromHex("#FF9F1C"),
+	XP = Color3.fromHex("#4DA8FF"),
+	XP2 = Color3.fromHex("#7DF9FF"),
+	Font = "rbxasset://fonts/families/Montserrat.json",
+	ShopKey = Enum.KeyCode.B,
+}
+
+------------------------------------------------------------------ economy
+Config.Economy = {
+	StartCoins = 100,
+	KillPlayer = { Coins = 30, XP = 60 },
+	KillNPC = { Coins = 10, XP = 25 },
+	HeadshotKillBonus = 5, -- extra coins
+	XPPerDamage = 0.5,
+	LevelUpCoins = 50,
+	DataStore = "ApacheProfile_v1",
+}
+function Config.XPToNext(level: number): number
+	return 100 + (level - 1) * 60
+end
+
+Config.Rarity = {
+	Common = Color3.fromHex("#A9B4C2"),
+	Rare = Color3.fromHex("#3FA9FF"),
+	Epic = Color3.fromHex("#B26BFF"),
+	Legendary = Color3.fromHex("#FFB020"),
+}
+
+-- Shop catalogue. Skins recolour the weapon parts; trails recolour the knife trail (nil = mode colour).
+local function c(h: string) return Color3.fromHex(h) end
+Config.Shop = {
+	Categories = { "Skins", "Trails", "Crates", "Coins" },
+	Items = {
+		{ Id = "classic", Category = "Skins", Name = "Classic Brass", Price = 0, Level = 1, Rarity = "Common",
+			Colors = { Frame = c("#D6A24A"), Knuckles = c("#D6A24A"), Cylinder = c("#1E222C"), Detail = c("#9699A0"), Blade = c("#CCCFD4") } },
+		{ Id = "gunmetal", Category = "Skins", Name = "Gunmetal", Price = 150, Level = 1, Rarity = "Common",
+			Colors = { Frame = c("#484C56"), Knuckles = c("#3C3F48"), Cylinder = c("#181A1E"), Detail = c("#8C9098"), Blade = c("#BEC2C8") } },
+		{ Id = "royal", Category = "Skins", Name = "Royal Gold", Price = 400, Level = 3, Rarity = "Rare",
+			Colors = { Frame = c("#FFD34D"), Knuckles = c("#FFC21A"), Cylinder = c("#1A1A1A"), Detail = c("#FFFFFF"), Blade = c("#FFF3C4") },
+			Materials = { Frame = Enum.Material.Foil, Knuckles = Enum.Material.Foil } },
+		{ Id = "frost", Category = "Skins", Name = "Frostbite", Price = 600, Level = 4, Rarity = "Rare",
+			Colors = { Frame = c("#CFE9FF"), Knuckles = c("#9BD7FF"), Cylinder = c("#2B4A6B"), Detail = c("#FFFFFF"), Blade = c("#E6F7FF") },
+			Materials = { Frame = Enum.Material.Ice, Knuckles = Enum.Material.Glass } },
+		{ Id = "cyber", Category = "Skins", Name = "Neon Cyber", Price = 900, Level = 6, Rarity = "Epic",
+			Colors = { Frame = c("#15161F"), Knuckles = c("#2FE6FF"), Cylinder = c("#0C0D14"), Detail = c("#FF4FD8"), Blade = c("#7DF9FF") },
+			Materials = { Knuckles = Enum.Material.Neon, Detail = Enum.Material.Neon } },
+		{ Id = "inferno", Category = "Skins", Name = "Inferno", Price = 1500, Level = 10, Rarity = "Legendary",
+			Colors = { Frame = c("#2A0E0A"), Knuckles = c("#FF6B00"), Cylinder = c("#140606"), Detail = c("#FFC21A"), Blade = c("#FF3D2E") },
+			Materials = { Knuckles = Enum.Material.Neon, Blade = Enum.Material.Neon } },
+		{ Id = "trail_ion", Category = "Trails", Name = "Ion", Price = 0, Level = 1, Rarity = "Common", Trail = nil },
+		{ Id = "trail_ember", Category = "Trails", Name = "Ember", Price = 120, Level = 1, Rarity = "Common", Trail = { "#FFB020", "#FF3D2E" } },
+		{ Id = "trail_toxic", Category = "Trails", Name = "Toxic", Price = 250, Level = 2, Rarity = "Rare", Trail = { "#B6FF3B", "#00E58F" } },
+		{ Id = "trail_void", Category = "Trails", Name = "Void", Price = 500, Level = 5, Rarity = "Epic", Trail = { "#B26BFF", "#3A1CFF" } },
+		{ Id = "trail_prism", Category = "Trails", Name = "Prism", Price = 1000, Level = 8, Rarity = "Legendary",
+			Trail = { "#FF4F6D", "#FFC21A", "#3CFF8F", "#2FE6FF", "#B26BFF" } },
+		-- crate-only drops (CrateOnly: can't be bought, only won)
+		{ Id = "obsidian", Category = "Skins", Name = "Obsidian", Price = 0, Level = 1, Rarity = "Epic", CrateOnly = true,
+			Colors = { Frame = c("#141418"), Knuckles = c("#2A2A33"), Cylinder = c("#0A0A0C"), Detail = c("#8B6BFF"), Blade = c("#3B3B46") },
+			Materials = { Detail = Enum.Material.Neon } },
+		{ Id = "bloodmoon", Category = "Skins", Name = "Blood Moon", Price = 0, Level = 1, Rarity = "Legendary", CrateOnly = true,
+			Colors = { Frame = c("#3A0A0E"), Knuckles = c("#B3121F"), Cylinder = c("#12070A"), Detail = c("#FF2E3F"), Blade = c("#FF5A5A") },
+			Materials = { Knuckles = Enum.Material.Neon, Blade = Enum.Material.Neon } },
+		{ Id = "trail_aurora", Category = "Trails", Name = "Aurora", Price = 0, Level = 1, Rarity = "Epic", CrateOnly = true,
+			Trail = { "#4DFFC3", "#3CA0FF", "#B26BFF" } },
+		{ Id = "trail_phantom", Category = "Trails", Name = "Phantom", Price = 0, Level = 1, Rarity = "Legendary", CrateOnly = true,
+			Trail = { "#FFFFFF", "#9AA4B8", "#1A1C22" } },
+		-- crates: paid with coins, roll one item from Pool (weights are the shown % odds and add up to 100).
+		-- A duplicate pays back Refund coins. Coins can be bought with Robux, so crates follow the paid-random-item rules:
+		-- odds are shown before opening and players whose policy restricts paid random items can't open them.
+		{ Id = "crate_gunsmith", Category = "Crates", Name = "Gunsmith's Crate", Price = 300, Level = 1, Rarity = "Rare", Refund = 120,
+			Pool = { { "gunmetal", 32 }, { "royal", 22 }, { "frost", 18 }, { "obsidian", 14 }, { "cyber", 8 }, { "inferno", 4 }, { "bloodmoon", 2 } } },
+		{ Id = "crate_smoke", Category = "Crates", Name = "Smoke Crate", Price = 200, Level = 1, Rarity = "Rare", Refund = 80,
+			Pool = { { "trail_ember", 34 }, { "trail_toxic", 26 }, { "trail_aurora", 16 }, { "trail_void", 14 }, { "trail_prism", 7 }, { "trail_phantom", 3 } } },
+		-- coin packs for Robux: ProductId = the developer product's id (0 = not created yet). Products belong to one universe:
+		-- these are the RELEASE universe's (10784513232); Untitled Experience has its own 37428666xx ids.
+		{ Id = "coins_pouch", Category = "Coins", Name = "Pouch of Coin", Price = 0, Level = 1, Rarity = "Common", Coins = 500, Robux = 49, ProductId = 3742917104 },
+		{ Id = "coins_purse", Category = "Coins", Name = "Heavy Purse", Price = 0, Level = 1, Rarity = "Rare", Coins = 1200, Robux = 99, ProductId = 3742917142 },
+		{ Id = "coins_strongbox", Category = "Coins", Name = "Strongbox", Price = 0, Level = 1, Rarity = "Epic", Coins = 3000, Robux = 229, ProductId = 3742917146 },
+		{ Id = "coins_vault", Category = "Coins", Name = "Bank Vault", Price = 0, Level = 1, Rarity = "Legendary", Coins = 7000, Robux = 449, ProductId = 3742917150 },
+	},
+	Defaults = { Skins = "classic", Trails = "trail_ion" },
+}
+function Config.ShopItem(id: string?)
+	for _, it in ipairs(Config.Shop.Items) do
+		if it.Id == id then return it end
+	end
+	return nil
+end
+-- an item you can own and equip (not a crate or coin pack)
+function Config.Equippable(it: any): boolean
+	return it ~= nil and (it.Category == "Skins" or it.Category == "Trails")
+end
+function Config.CoinPackByProduct(productId: number)
+	for _, it in ipairs(Config.Shop.Items) do
+		if it.Category == "Coins" and it.ProductId == productId and productId ~= 0 then return it end
+	end
+	return nil
+end
+function Config.TrailSequence(id: string?, fallback: Color3): ColorSequence
+	local it = Config.ShopItem(id)
+	local list = it and it.Trail
+	if not list then return ColorSequence.new(fallback) end
+	local kps = {}
+	for i, h in ipairs(list) do
+		table.insert(kps, ColorSequenceKeypoint.new((i - 1) / math.max(#list - 1, 1), Color3.fromHex(h)))
+	end
+	if #kps == 1 then return ColorSequence.new(kps[1].Value) end
+	return ColorSequence.new(kps)
+end
+
+-- stamina cost of the next attack in a mode (combo = the swing number it will be)
+function Config.AttackCost(mode: string?, combo: number?): number
+	local c = Config.Stamina.Costs
+	if mode == "Knuckles" and combo and combo % 3 == 0 then return c.KnucklesFinisher end
+	return (mode and (c :: any)[mode]) or 0
+end
+Config.GunCameraOffset = Vector3.new(1.8, 0.4, 0) -- over-the-shoulder while aiming
+Config.HighlightFillTransparency = 0.94
+Config.HighlightOutlineTransparency = 0
+
+-- Sound ids (filled from Creator Store search; empty = silent)
+-- Creator Store audio (all verified to load). Pro Sound Effects foley where possible, no stock Roblox sounds.
+Config.Sounds = {
+	Shot = "rbxassetid://120771468205926", -- "Revolver Gunshot"
+	EmptyClick = "rbxassetid://117629133235583", -- "Dry Fire"
+	Reload = "rbxassetid://139717586861911", -- "revolver-reload"
+	Recock = "rbxassetid://101762788296811", -- "gun_pistol_cock_06" (quiet, after each shot)
+	GunCock = "rbxassetid://101762788296811", -- switch to gun
+	KnifeOpen = "rbxassetid://9116320625", -- "Locking Wrench 1 (SFX)" mechanical snap: blade locks open
+	KnuckleGrip = "rbxassetid://9116321025", -- "Locking Wrench 5 (SFX)" lower snap: fingers into the rings
+	ModeClick = "rbxassetid://9116321026", -- "Locking Wrench 7 (SFX)"
+	Draw = "rbxassetid://9113578180", -- "Box Slide Cardboard Rub 3 (SFX)" quick grab out of the holster
+	Holster = "rbxassetid://9119196598", -- "Slide By ... Soft Hissing Scrape (SFX)"
+	Slash = "rbxassetid://86260983935758", -- fast blade swing
+	SlashAlt = "rbxassetid://77455801864283", -- metallic blade sing (combo 2)
+	Punch = "rbxassetid://137832890763917", -- "Swoosh Punch"
+	PunchHit = "rbxassetid://133222621872339", -- knuckle impact
+	Finisher = "rbxassetid://80082905136506", -- heavy takedown hit (crits / finisher)
+	Hit = "rbxassetid://138382448405483", -- bullet / blade impact
+	Dash = "rbxassetid://101252896391536", -- wind gust
+	Slide = "rbxassetid://9119196598", -- scrape (pitched down)
+	Vault = "rbxassetid://134677020800886", -- short swoosh
+	Unfold = "rbxassetid://9116320625",
+}
+
+-- Close quarters: inside a hotspot building, or within Range of any opponent, everyone involved gets a haste boost and
+-- the revolver is locked (blades and knuckles only; a drawn gun is swapped for the knife).
+Config.CloseQuarters = { Range = 14, Haste = 5 }
+
+-- every kill siphons a little health back
+Config.Lifesteal = { OnKill = 18, BossKill = 45 }
+
+-- missions: three active at a time; finishing one pays out and draws a new one. Ev = the tracked event; optional
+-- filters: Kind (enemy type), Mode (weapon), Slide (kill while sliding), MinDist (studs), Hotspot (zone name).
+-- Streak = progress is the current kill streak (resets on death).
+Config.Missions = {
+	Slots = 3,
+	-- duel missions (Le Bief). Kind "Player" = a kill on another player; Hotspot = where the rival fell (ApacheServer zoneAt)
+	Pool = {
+		{ Id = "duel_win5", Text = "Defeat 5 rivals", Ev = "Kill", Kind = "Player", Goal = 5, Coins = 90, XP = 140 },
+		{ Id = "duel_win12", Text = "Defeat 12 rivals", Ev = "Kill", Kind = "Player", Goal = 12, Coins = 180, XP = 280 },
+		{ Id = "duel_gun5", Text = "Get 5 revolver kills", Ev = "Kill", Kind = "Player", Mode = "Gun", Goal = 5, Coins = 90, XP = 140 },
+		{ Id = "duel_knife3", Text = "Get 3 knife kills", Ev = "Kill", Kind = "Player", Mode = "Knife", Goal = 3, Coins = 100, XP = 150 },
+		{ Id = "duel_knuck3", Text = "Get 3 knuckle kills", Ev = "Kill", Kind = "Player", Mode = "Knuckles", Goal = 3, Coins = 100, XP = 150 },
+		{ Id = "duel_head3", Text = "Get 3 headshot kills", Ev = "Kill", Kind = "Player", Headshot = true, Goal = 3, Coins = 120, XP = 180 },
+		{ Id = "duel_long2", Text = "Get 2 revolver kills from 40+ studs", Ev = "Kill", Kind = "Player", Mode = "Gun", MinDist = 40, Goal = 2, Coins = 120, XP = 180 },
+		{ Id = "duel_slide2", Text = "Get 2 kills while sliding", Ev = "Kill", Kind = "Player", Slide = true, Goal = 2, Coins = 120, XP = 180 },
+		{ Id = "duel_streak3", Text = "Get 3 kills without dying", Ev = "Kill", Streak = true, Goal = 3, Coins = 130, XP = 200 },
+		{ Id = "duel_streak5", Text = "Get 5 kills without dying", Ev = "Kill", Streak = true, Goal = 5, Coins = 200, XP = 300 },
+		{ Id = "duel_alley3", Text = "Win 3 fights in the Gunsmiths' Alley", Ev = "Kill", Kind = "Player", Hotspot = "Gunsmiths' Alley", Goal = 3, Coins = 110, XP = 160 },
+		{ Id = "duel_market3", Text = "Win 3 fights in the Market", Ev = "Kill", Kind = "Player", Hotspot = "Market", Goal = 3, Coins = 110, XP = 160 },
+		{ Id = "duel_square3", Text = "Win 3 fights on the Square", Ev = "Kill", Kind = "Player", Hotspot = "Square", Goal = 3, Coins = 110, XP = 160 },
+		{ Id = "duel_indoor3", Text = "Win 3 fights indoors (gunsmith's or estaminet)", Ev = "Kill", Kind = "Player", Hotspot = "Indoors", Goal = 3, Coins = 110, XP = 160 },
+		{ Id = "duel_canal2", Text = "Get 2 kills in the canal", Ev = "Kill", Kind = "Player", Hotspot = "Canal", Goal = 2, Coins = 120, XP = 180 },
+		{ Id = "duel_perron2", Text = "Get 2 kills on the Perron island", Ev = "Kill", Kind = "Player", Hotspot = "Perron Island", Goal = 2, Coins = 120, XP = 180 },
+		{ Id = "duel_parry6", Text = "Parry 6 attacks", Ev = "Parry", Goal = 6, Coins = 100, XP = 150 },
+		{ Id = "duel_dodge10", Text = "Weave past 10 hits with the knife", Ev = "Dodge", Goal = 10, Coins = 100, XP = 150 },
+		{ Id = "duel_block15", Text = "Block 15 hits with the knuckles", Ev = "Block", Goal = 15, Coins = 90, XP = 130 },
+		{ Id = "duel_back3", Text = "Land 3 backstabs", Ev = "Backstab", Goal = 3, Coins = 110, XP = 160 },
+		{ Id = "duel_fin5", Text = "Land 5 knuckle finishers", Ev = "Finisher", Goal = 5, Coins = 100, XP = 150 },
+		{ Id = "duel_mom8", Text = "Hit 8 strikes straight out of a dash or slide", Ev = "Momentum", Goal = 8, Coins = 90, XP = 130 },
+		{ Id = "duel_dmg1000", Text = "Deal 1,000 damage", Ev = "Damage", Goal = 1000, Coins = 90, XP = 140 },
+	},
+}
+function Config.MissionById(id: string?)
+	for _, m in ipairs(Config.Missions.Pool) do if m.Id == id then return m end end
+	return nil
+end
+
+-- lifetime stats shown in the journal, in order. Kind "ratio" / "pct" are computed from two counters.
+Config.StatList = {
+	{ Key = "Kills", Label = "Kills" }, { Key = "Deaths", Label = "Deaths" }, { Key = "KD", Label = "K / D", Kind = "ratio", A = "Kills", B = "Deaths" },
+	{ Key = "BestStreak", Label = "Best streak" }, { Key = "Kills_Player", Label = "Rivals defeated" }, { Key = "Headshots", Label = "Headshot kills" },
+	{ Key = "GunKills", Label = "Revolver kills" }, { Key = "KnifeKills", Label = "Knife kills" }, { Key = "KnucklesKills", Label = "Knuckle kills" },
+	{ Key = "SlideKills", Label = "Kills while sliding" }, { Key = "LongestKill", Label = "Longest kill (studs)" },
+	{ Key = "ShotsFired", Label = "Shots fired" }, { Key = "ShotsHit", Label = "Shots hit" }, { Key = "Accuracy", Label = "Accuracy", Kind = "pct", A = "ShotsHit", B = "ShotsFired" },
+	{ Key = "Dodges", Label = "Hits weaved" }, { Key = "Parries", Label = "Parries" }, { Key = "Blocks", Label = "Hits blocked" },
+	{ Key = "Backstabs", Label = "Backstabs" }, { Key = "Finishers", Label = "Knuckle finishers" }, { Key = "Momentum", Label = "Momentum strikes" },
+	{ Key = "DamageDealt", Label = "Damage dealt" }, { Key = "DamageTaken", Label = "Damage taken" },
+	{ Key = "MissionsDone", Label = "Missions completed" }, { Key = "CoinsEarned", Label = "Coins earned" },
+}
+
+-- extra revolver spread (degrees) while moving in ways nobody could shoot straight through. The largest applies.
+Config.MoveSpread = {
+	Slide = 10, Dash = 11, Vault = 9, Dodge = 9, -- during and just after the move
+	Air = 9, -- jumping / falling (off the ground: stairs and slopes don't count)
+	Sprint = 3.5,
+	Window = { Slide = 0.85, Dash = 0.4, Vault = 0.6 }, -- seconds after the move starts
+}
+
+-- 2D arms-list icons (W:/Apache Revolver/icons). Empty = fall back to the 3D viewport render.
+Config.ModeIcons = { Gun = "rbxassetid://96877776423512", Knife = "rbxassetid://123536492324114", Knuckles = "rbxassetid://115001459450642" }
+-- F: knuckles = hold to block (perfect block in the first ParryWindow parries), knife = weave / dodge with i-frames
+Config.Defense = {
+	Key = Enum.KeyCode.F,
+	BlockMelee = 0.25, BlockGun = 0.6, BlockCost = 6.3, BlockSpeedMul = 0.55, ParryWindow = 0.22, ParryStun = 0.8,
+	DodgeTime = 0.32, DodgeSpeed = 52, DodgeCooldown = 0.75, DodgeCost = 10.8, DodgeRefund = 8,
+}
+-- a melee strike thrown straight out of a dash or slide hits harder
+Config.Momentum = { Window = 0.4, Mul = 1.3 }
+
+-- Apache gang enemies (spawned at the map's hotspot markers)
+Config.Enemies = {
+	-- Template = period model in ServerStorage.LiegeNPCs (from the "1800s Liège" cloud session)
+	-- the lookout (scarf over the face) fights like a cutthroat
+	Lookout = { Title = "Apache Lookout", Template = "ApacheLookout", Mode = "Knife", Health = 80, Speed = 18, DamageMul = 0.5, Cooldown = 1.0, Aggro = 80,
+		Skin = "gunmetal", Shirt = Color3.fromRGB(48, 44, 40), Pants = Color3.fromRGB(38, 38, 42), Scarf = Color3.fromRGB(150, 30, 34), Respawn = 30 },
+	Cutthroat = { Title = "Apache Cutthroat", Template = "ApacheKnife", Mode = "Knife", Health = 80, Speed = 18, DamageMul = 0.5, Cooldown = 1.0, Aggro = 70,
+		Skin = "gunmetal", Shirt = Color3.fromRGB(34, 42, 72), Pants = Color3.fromRGB(38, 38, 42), Scarf = Color3.fromRGB(150, 30, 34), Respawn = 30 }, -- navy marinière
+	Bruiser = { Title = "Apache Bruiser", Template = "ApacheBrawler", Mode = "Knuckles", Scale = 1.12, Health = 160, Speed = 14, DamageMul = 0.6, Cooldown = 1.2, Aggro = 60,
+		Skin = "classic", Shirt = Color3.fromRGB(164, 146, 116), Pants = Color3.fromRGB(58, 48, 40), Scarf = Color3.fromRGB(120, 24, 28), Respawn = 35 }, -- work shirt under braces
+	Chef = { Title = "The Apache Chief", Template = "BossApacheKing", Mode = "Knuckles", Boss = true, Scale = 1.35, Health = 650, Speed = 16, DamageMul = 0.85,
+		GunDamage = 11, Spread = 3, Cooldown = 0.9, Aggro = 95, Skin = "royal", Shirt = Color3.fromRGB(34, 30, 30),
+		Pants = Color3.fromRGB(26, 24, 24), Scarf = Color3.fromRGB(196, 150, 60), Respawn = 120, Bounty = { Coins = 150, XP = 300 } },
+	Pistolier = { Title = "Apache Pistolier", Template = "ApacheGunman", Mode = "Gun", Health = 90, Speed = 15, DamageMul = 0.5, GunDamage = 9, Spread = 4,
+		Cooldown = 1.35, Aggro = 90, Skin = "gunmetal", Shirt = Color3.fromRGB(86, 70, 52), Pants = Color3.fromRGB(44, 40, 36),
+		Scarf = Color3.fromRGB(170, 40, 40), Respawn = 30 },
+}
+
+-- movement system (ApacheMovement): E dash, LeftControl slide while running, Space vault over waist-high cover
+Config.Movement = {
+	DashKey = Enum.KeyCode.E, SlideKey = Enum.KeyCode.LeftControl,
+	DashSpeed = 64, DashTime = 0.22, DashCooldown = 1.25, DashCost = 12.6,
+	-- slide: 0.6 s covers 80% of the old 0.75 s slide's distance (same speed curve, scaled in time)
+	SlideSpeed = 46, SlideTime = 0.6, SlideCooldown = 1.0, SlideCost = 9, SlideMinSpeed = 14,
+	VaultUp = 24, VaultForward = 26, VaultCost = 5.4, VaultMaxHeight = 4.6, VaultMinHeight = 1.4,
+}
+
+function Config.Get(mode: string?)
+	return mode and Config.Modes[mode] or nil
+end
+
+-- Weapon hinges, shared by the server (holster copy) and the client (rig + viewmodel). Degrees about each hinge.
+-- Knuckles: the ring grip swings forward under the barrel (+90) for the punching hold and when holstered ("closed");
+-- it drops slightly as it folds so it clears the folded blade.
+-- Knuckles hinge value is 0..1 = how far the hand has turned over inside the rings (palm grip). On this model the
+-- ring grip itself is fixed (KnuckleFold = 0 deg per unit); raise it to make the rings swing as well.
+Config.ClosedPose = { Blade = -178, Trigger = 80, Hammer = 0, Knuckles = 0, Cylinder = 0 }
+Config.KnuckleFold = 0
+function Config.PartTransform(name: string, deg: number): CFrame
+	if name == "Cylinder" then return CFrame.Angles(0, 0, math.rad(deg)) end
+	if name == "Knuckles" then return CFrame.Angles(math.rad(Config.KnuckleFold * deg), 0, 0) end
+	return CFrame.Angles(math.rad(deg), 0, 0)
+end
+
+-- skins on the PBR weapon: tint each mesh's SurfaceAppearance by its slot colour (Classic = untinted texture)
+Config.MeshSlot = { FrameMesh = "Frame", CylinderMesh = "Cylinder", KnucklesMesh = "Knuckles", BladeMesh = "Blade",
+	HammerMesh = "Detail", TriggerMesh = "Detail" }
+function Config.SkinPart(part: Instance, skin: any)
+	if not part:IsA("MeshPart") then return end
+	local slot = part:GetAttribute("Slot") or Config.MeshSlot[part.Name]
+	if not slot then return end
+	local col = skin and skin.Colors and skin.Colors[slot]
+	local tint = Color3.new(1, 1, 1)
+	if col and skin.Id ~= "classic" then tint = Color3.new(1, 1, 1):Lerp(col, slot == "Detail" and 0.35 or 0.8) end
+	local sa = part:FindFirstChildOfClass("SurfaceAppearance")
+	if sa then pcall(function() (sa :: any).Color = tint end) else part.Color = col or part.Color end
+end
+-- holster on the outside of the right thigh (R6 "Right Leg" / R15 "RightUpperLeg"): handle CFrame relative to the leg
+Config.Holster = {
+	R6 = { leg = "Right Leg", gun = CFrame.new(0.66, 0.42, -0.08) * CFrame.Angles(math.rad(-84), 0, 0),
+		pouch = CFrame.new(0.66, -0.05, -0.12) * CFrame.Angles(math.rad(6), 0, 0), strapY = 0.05, belt = "Torso", beltY = -0.9 },
+	R15 = { leg = "RightUpperLeg", gun = CFrame.new(0.5, 0.05, -0.08) * CFrame.Angles(math.rad(-84), 0, 0),
+		pouch = CFrame.new(0.5, -0.4, -0.12) * CFrame.Angles(math.rad(6), 0, 0), strapY = -0.25, belt = "LowerTorso", beltY = 0 },
+	DrawSwap = 0.2, -- s into a draw when the weapon leaves the holster
+	HolsterSwap = 0.3, -- s into holstering when it goes back in
+	HolsterTime = 0.42, -- server unequips the tool after this
+}
+
+-- every rebindable key: these are the defaults. Players rebind them in Settings (L); ReplicatedStorage.Apache.Keybinds
+-- rewrites this table on the client with the player's choices, so read Config.Keys.<Action> at the moment you need it.
+Config.Keys = {
+	Gun = Enum.KeyCode.X, Knife = Enum.KeyCode.C, Knuckles = Enum.KeyCode.V,
+	Defend = Enum.KeyCode.F, Reload = Enum.KeyCode.R,
+	Dash = Enum.KeyCode.E, Slide = Enum.KeyCode.LeftControl, Sprint = Enum.KeyCode.LeftShift,
+	Shoulder = Enum.KeyCode.Q, ShiftLock = Enum.KeyCode.LeftAlt,
+	Armory = Enum.KeyCode.B, Map = Enum.KeyCode.M, Journal = Enum.KeyCode.J, Settings = Enum.KeyCode.L,
+}
+-- the order and names shown in Settings > Controls
+Config.KeyActions = {
+	{ Id = "Gun", Label = "Draw revolver" }, { Id = "Knife", Label = "Draw blade" }, { Id = "Knuckles", Label = "Draw knuckles" },
+	{ Id = "Defend", Label = "Block / weave" }, { Id = "Reload", Label = "Reload" },
+	{ Id = "Dash", Label = "Dash" }, { Id = "Slide", Label = "Slide" }, { Id = "Sprint", Label = "Sprint" },
+	{ Id = "Shoulder", Label = "Swap shoulder" }, { Id = "ShiftLock", Label = "Shift lock" },
+	{ Id = "Armory", Label = "Armory" }, { Id = "Map", Label = "Map" }, { Id = "Journal", Label = "Journal" }, { Id = "Settings", Label = "Settings" },
+}
+
+return Config
