@@ -1,6 +1,22 @@
 [
   {
     "class": "ModuleScript",
+    "file": "scripts/ReplicatedFirst/ApacheCinematic.luau",
+    "path": [
+      "ReplicatedFirst",
+      "ApacheCinematic"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/ReplicatedFirst/ApacheIntro.client.luau",
+    "path": [
+      "ReplicatedFirst",
+      "ApacheIntro"
+    ]
+  },
+  {
+    "class": "ModuleScript",
     "file": "scripts/ReplicatedStorage/Apache/Config.luau",
     "path": [
       "ReplicatedStorage",
@@ -28,10 +44,63 @@
   },
   {
     "class": "ModuleScript",
+    "file": "scripts/ReplicatedStorage/Apache/MapData_Foundry.luau",
+    "path": [
+      "ReplicatedStorage",
+      "Apache",
+      "MapData_Foundry"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/ReplicatedStorage/Apache/Maps.luau",
+    "path": [
+      "ReplicatedStorage",
+      "Apache",
+      "Maps"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/ReplicatedStorage/Apache/Poses.luau",
+    "path": [
+      "ReplicatedStorage",
+      "Apache",
+      "Poses"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/ReplicatedStorage/Apache/TutorialSteps.luau",
+    "path": [
+      "ReplicatedStorage",
+      "Apache",
+      "TutorialSteps"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/ReplicatedStorage/Apache/WeaponGuide.luau",
+    "path": [
+      "ReplicatedStorage",
+      "Apache",
+      "WeaponGuide"
+    ]
+  },
+  {
+    "class": "ModuleScript",
     "file": "scripts/ServerScriptService/ApacheEconomy.luau",
     "path": [
       "ServerScriptService",
       "ApacheEconomy"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/ServerScriptService/ApacheMaps.luau",
+    "path": [
+      "ServerScriptService",
+      "ApacheMaps"
     ]
   },
   {
@@ -40,6 +109,14 @@
     "path": [
       "ServerScriptService",
       "ApacheServer"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/ServerScriptService/ApacheTutorial.luau",
+    "path": [
+      "ServerScriptService",
+      "ApacheTutorial"
     ]
   },
   {
@@ -115,6 +192,14 @@
   },
   {
     "class": "ModuleScript",
+    "file": "scripts/ServerStorage/FoundryGenerator.luau",
+    "path": [
+      "ServerStorage",
+      "FoundryGenerator"
+    ]
+  },
+  {
+    "class": "ModuleScript",
     "file": "scripts/ServerStorage/LiegeDuelGenerator.luau",
     "path": [
       "ServerStorage",
@@ -168,11 +253,29 @@
   },
   {
     "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheCombo.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheCombo"
+    ]
+  },
+  {
+    "class": "LocalScript",
     "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheCooldowns.client.luau",
     "path": [
       "StarterPlayer",
       "StarterPlayerScripts",
       "ApacheCooldowns"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheCrates.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheCrates"
     ]
   },
   {
@@ -182,6 +285,24 @@
       "StarterPlayer",
       "StarterPlayerScripts",
       "ApacheJournal"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheMapClock.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheMapClock"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheMeleeFx.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheMeleeFx"
     ]
   },
   {
@@ -213,6 +334,24 @@
   },
   {
     "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheSaveNotice.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheSaveNotice"
+    ]
+  },
+  {
+    "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheScoreboard.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheScoreboard"
+    ]
+  },
+  {
+    "class": "LocalScript",
     "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheTextStyle.client.luau",
     "path": [
       "StarterPlayer",
@@ -230,12 +369,30 @@
     ]
   },
   {
+    "class": "LocalScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheTutorial.client.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheTutorial"
+    ]
+  },
+  {
     "class": "ModuleScript",
     "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheUI.luau",
     "path": [
       "StarterPlayer",
       "StarterPlayerScripts",
       "ApacheUI"
+    ]
+  },
+  {
+    "class": "ModuleScript",
+    "file": "scripts/StarterPlayer/StarterPlayerScripts/ApacheWeapons.luau",
+    "path": [
+      "StarterPlayer",
+      "StarterPlayerScripts",
+      "ApacheWeapons"
     ]
   },
   {

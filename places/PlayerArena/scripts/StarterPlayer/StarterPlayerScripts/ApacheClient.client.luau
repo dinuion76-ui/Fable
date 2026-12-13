@@ -21,8 +21,9 @@ local ST = Config.Stamina
 pcall(function() game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Health, false) end) -- replaced by the Vitals panel
 local flashStamina: () -> () = function() end -- defined in the HUD section
 local UI: any = nil -- ApacheUI module, required in the HUD section
-local MoveLayer = require(script.Parent:WaitForChild("ApacheMovement")) -- dash / slide / vault + procedural locomotion layer
+local MoveLayer = require(script.Parent:WaitForChild("ApacheMovement")) -- dash / vault + procedural locomotion layer
 local blockHeld = false
+local blockEndAt = 0 -- when the guard last came down (Config.Defense.BlockCooldown)
 local floatText: (Vector3, string, Color3) -> ()
 
 local rad = math.rad
@@ -46,7 +47,7 @@ end
 
 --------------------------------------------------------------------------- poses
 -- Values are Motor6D.Transform rotations in degrees {pitch(+ = forward), yaw(+ = toward left), roll}.
-local KNUCKLE_PRONATE = 0 -- the ring grip folds forward instead (Config.PartTransform); the fist stays upright
+local KNUCKLE_PRONATE = 0 -- the weapon turns in the hand instead (Config.KnuckleGrip); the fist stays upright
 local POSES = {
 	Gun = {
 		RightShoulder = { 90, 8, 0 }, RightElbow = { 0, 0, 0 }, RightWrist = { 0, 0, 0 },
@@ -125,9 +126,8 @@ local ACTIONS = {
 local PART_TARGETS = {
 	Gun = { Blade = -178, Trigger = 0, Hammer = 28, Knuckles = 0 },
 	Knife = { Blade = 0, Trigger = 80, Hammer = 0, Knuckles = 0 },
-	-- the ring grip swings forward under the barrel: fingers stay in the rings, the gun stands barrel-down on the front
-	-- of the fist with the hammer spur on top (like the real Apache used as a knuckle duster)
-	Knuckles = { Blade = -178, Trigger = 80, Hammer = 0, Knuckles = 1 }, -- 1 = hand turned over in the rings (palm grip)
+	-- everything folded shut (the rings too, see Rings.target): the frame sits in the palm, the rings over the knuckles
+	Knuckles = { Blade = -178, Trigger = 80, Hammer = 0, Knuckles = 1 }, -- 1 = held by Config.KnuckleGrip instead of the pistol grip
 	None = Config.ClosedPose, -- holstered / closed
 }
 -- Extra rotation applied to the RightGrip weld so the weapon sits correctly per mode
@@ -139,72 +139,10 @@ local GRIP_OFFSETS = {
 }
 
 --------------------------------------------------------------------------- R6 poses
--- R6 has a single joint per shoulder (no elbow / wrist), so these poses describe the WHOLE arm's rotation in torso
--- space: { pitch (+ raises the arm forward), yaw (+ swings it toward the character's left), abduct (+ toward the
--- right), twist (about the arm's own axis) }. They are converted to Motor6D.Transform through each joint's C0/C1, so
--- both arms read the same way. Torso = body twist (+ turns the chest left, bringing the right shoulder forward),
--- Lean = forward lean; the head counter-rotates so the view stays on target.
-local R6_PRONATE = 0 -- upright fist: the folded ring grip puts the gun on the front of the fist
+-- R6 poses: in Apache.Poses (the journal's weapon scenes use the same ones)
+local Poses = require(Apache:WaitForChild("Poses")) :: any
 local R6_JOINTS = { RA = "Right Shoulder", LA = "Left Shoulder", Torso = "RootJoint", Neck = "Neck" }
-local R6_POSES = {
-	-- two-handed: both arms angle in so the support hand meets the gun hand (R6 has no elbows), chest turned to keep
-	-- the pair centred; the grip yaw (GUN_GRIP_YAW) straightens the barrel back onto the aim line
-	Gun = { RA = { 90, 30, 0, 0 }, LA = { 88, -58, 0, 0 }, Torso = -20, Lean = 2 },
-	Knife = { RA = { 82, -2, 4, 0 }, LA = { 40, -22, 0, 0 }, Torso = 14, Lean = 4 }, -- blade held level
-	Knuckles = { RA = { 76, 16, 0, R6_PRONATE }, LA = { 82, -14, 0, 0 }, Torso = 10, Lean = 7 },
-	Holster = { RA = { -24, 0, 12, 0 }, LA = { 6, 0, 0, 0 }, Torso = -12, Lean = 4 }, -- hand back and out at the thigh holster
-	Block = { RA = { 122, 30, 0, 0 }, LA = { 118, -30, 0, 0 }, Torso = 4, Lean = 8 }, -- knuckles guard: both fists up in front of the face
-}
-local R6_ACTIONS = {
-	Gun = {
-		{ 0.05, { RA = { 106, 30, 0, 0 }, LA = { 104, -58, 0, 0 }, Torso = -23 } }, -- recoil kick (both hands)
-		{ 0.14, {} },
-	},
-	Knife = {
-		[1] = { -- forehand slash right -> left
-			{ 0.07, { RA = { 84, -58, 0, -20 }, Torso = -22, Lean = 2 } },
-			{ 0.09, { RA = { 86, 58, 0, 25 }, Torso = 30, Lean = 9 } },
-			{ 0.14, {} },
-		},
-		[2] = { -- backhand slash left -> right
-			{ 0.07, { RA = { 86, 58, 0, 20 }, Torso = 26, Lean = 2 } },
-			{ 0.09, { RA = { 82, -56, 0, -25 }, Torso = -24, Lean = 9 } },
-			{ 0.14, {} },
-		},
-		[3] = { -- thrust
-			{ 0.08, { RA = { 42, 0, 6, 0 }, Torso = -12, Lean = -2 } },
-			{ 0.08, { RA = { 98, 4, 0, 0 }, Torso = 26, Lean = 14 } },
-			{ 0.16, {} },
-		},
-	},
-	Knuckles = {
-		[1] = { -- right straight
-			{ 0.05, { RA = { 60, 22, 0, R6_PRONATE }, Torso = -10 } },
-			{ 0.07, { RA = { 98, 4, 0, R6_PRONATE }, Torso = 34, Lean = 18 } }, -- full extension, shoulder driven through
-			{ 0.12, {} },
-		},
-		[2] = { -- left hook
-			{ 0.05, { LA = { 82, 42, 0, 0 }, Torso = 20 } },
-			{ 0.08, { LA = { 94, -38, 0, 0 }, Torso = -34, Lean = 16 } },
-			{ 0.12, {} },
-		},
-		[3] = { -- right uppercut finisher
-			{ 0.09, { RA = { 22, 10, 0, R6_PRONATE }, Torso = -16, Lean = 12 } },
-			{ 0.09, { RA = { 158, 6, 0, R6_PRONATE }, Torso = 22, Lean = -6 } },
-			{ 0.2, {} },
-		},
-	},
-}
--- reload (1.6 s): tip the revolver up, off hand to the cylinder, thumb three rounds in, snap it shut back on the aim line
-local R6_RELOAD = {
-	{ 0.16, { RA = { 114, 8, 0, -35 }, LA = { 72, -24, 0, 0 }, Torso = -8, Lean = 0 } },
-	{ 0.18, { RA = { 104, 16, 0, -62 }, LA = { 98, -44, 0, 0 }, Torso = -14, Lean = 4 } },
-	{ 0.24, { RA = { 104, 16, 0, -62 }, LA = { 105, -51, 0, 26 }, Torso = -14, Lean = 5 } },
-	{ 0.24, { RA = { 103, 17, 0, -60 }, LA = { 96, -42, 0, -14 }, Torso = -13, Lean = 4 } },
-	{ 0.24, { RA = { 104, 16, 0, -62 }, LA = { 105, -51, 0, 26 }, Torso = -14, Lean = 5 } },
-	{ 0.16, { RA = { 100, 26, 0, -8 }, LA = { 84, -64, 0, 0 }, Torso = -22, Lean = 2 } },
-	{ 0.24, {} },
-}
+local R6_POSES, R6_ACTIONS, R6_RELOAD, r6Arm = Poses.Hold, Poses.Actions, Poses.Reload, Poses.arm
 -- holster / draw choreography for R6, sampled by the time since the swap started (smoothstep between keys)
 -- holster: bring it in front (with a twirl on the finger), down to the thigh while glancing at it, seat it, let go
 local HOLSTER_KEYS = {
@@ -240,10 +178,46 @@ local function samplePose(keys, t: number, hold)
 	end
 	return prev
 end
-local function r6Arm(a): CFrame -- torso-space rotation of a hanging arm
-	if not a then return CFrame.identity end
-	return CFrame.Angles(0, rad(a[2] or 0), 0) * CFrame.Angles(rad(a[1] or 0), 0, 0) * CFrame.Angles(0, 0, rad(a[3] or 0))
-		* CFrame.Angles(0, rad(a[4] or 0), 0)
+
+--------------------------------------------------------------------------- weapon hand
+-- Swapping shoulders (Config.Keys.Shoulder) also passes the weapon to the other hand. Poses are written for the right
+-- hand; left-handed ones are their mirror image. The holster stays on the right thigh, so a weapon is always drawn and
+-- put away with the right hand and passed across in front of the chest.
+local Hand = { PASS = 0.1, BLEND = 0.14, MEET = { RA = { 84, 34, 0, 0 }, LA = { 84, -42, 0, 0 }, Torso = 0, Lean = 4 } }
+-- the weapon mesh leans 27.8 deg about its barrel inside the Handle: rolling it back twice that gives the mirrored lean
+Hand.LEAN = CFrame.Angles(0, 0, rad(-2 * 27.8))
+function Hand.sideOf(char: Model): number -- 1 = right, -1 = left
+	local p = Players:GetPlayerFromCharacter(char)
+	if not p then return 1 end
+	local side = p == player and p:GetAttribute("ApacheShoulder") or p:GetAttribute("GunHand")
+	return side == -1 and -1 or 1
+end
+function Hand.mirror(cf: CFrame): CFrame -- reflected across the body's centre plane
+	local x, y, z, a, b, c, d, e, f, g, h, i = cf:GetComponents()
+	return CFrame.new(-x, y, z, a, -b, -c, -d, e, f, -g, h, i)
+end
+-- mirrored Handle frame for a weapon held at `grip` (Handle space)
+function Hand.mirrorHandle(cf: CFrame, grip: Vector3): CFrame
+	return Hand.mirror(cf) * CFrame.new(-grip.X, grip.Y, grip.Z) * Hand.LEAN * CFrame.new(-grip)
+end
+local function flipArm(a)
+	return a and { a[1], -(a[2] or 0), -(a[3] or 0), -(a[4] or 0) } or nil
+end
+function Hand.flipPose(p)
+	return { RA = flipArm(p.LA), LA = flipArm(p.RA), Torso = -(p.Torso or 0), Lean = p.Lean }
+end
+-- which hand holds the weapon right now (rig.hand); changes hands a moment after it's asked to, when the hands meet
+function Hand.step(rig, char: Model, ready: boolean, now: number)
+	local want = ready and Hand.sideOf(char) or 1
+	if want ~= rig.handWant then rig.handWant, rig.handT = want, now end
+	if rig.hand ~= want and now - rig.handT >= Hand.PASS then rig.hand = want end
+	return ready and rig.hand ~= want
+end
+do
+	local remote = Remotes:WaitForChild("GunHand") :: RemoteEvent -- tells the other players' screens
+	player:GetAttributeChangedSignal("ApacheShoulder"):Connect(function()
+		remote:FireServer(player:GetAttribute("ApacheShoulder") == -1)
+	end)
 end
 
 --------------------------------------------------------------------------- rig tracking
@@ -273,8 +247,9 @@ local function getRig(char: Model)
 		char = char, motors = motors, cur = {}, weight = 0,
 		mode = char:GetAttribute("ApacheMode"),
 		action = nil, actionStart = 0,
-		parts = { Blade = spring(-178), Trigger = spring(80), Hammer = spring(0), Cylinder = spring(0), Knuckles = spring(0) },
+		parts = { Blade = spring(-178), Trigger = spring(80), Hammer = spring(0), Cylinder = spring(0), Knuckles = spring(0), Rings = spring(Config.RingFold) },
 		grip = CFrame.identity, seenMode = char:GetAttribute("ApacheMode"),
+		hand = 1, handWant = 1, handT = 0, weldHand = 1,
 	}
 	for _, j in ipairs(JOINTS) do rig.cur[j] = CFrame.identity end
 	rigs[char] = rig
@@ -303,8 +278,10 @@ local function playAction(char: Model, mode: string, combo: number?)
 	end
 	rig.action = seq
 	rig.action6 = seq6
+	rig.actionScale = 1
 	rig.actionMode = mode
 	rig.actionStart = os.clock()
+	if mode == "Gun" then rig.kickAt = rig.actionStart end -- the revolver flips up a touch in the hand
 	-- knife trail during the swing
 	if mode == "Knife" then
 		local tool = getTool(char)
@@ -357,7 +334,7 @@ local function poseR6(rig, char: Model, mode: string?, dt: number, now: number, 
 	local hold = override or R6_POSES[mode or rig.lastMode or "Gun"]
 	local target, speed = hold, override and 22 or 16
 	if rig.action6 and not override then
-		local e = now - rig.actionStart
+		local e = (now - rig.actionStart) / (rig.actionScale or 1)
 		local acc, step = 0, nil
 		for _, s in ipairs(rig.action6) do
 			acc += s[1]
@@ -370,6 +347,7 @@ local function poseR6(rig, char: Model, mode: string?, dt: number, now: number, 
 			rig.action6 = nil
 		end
 	end
+	if rig.hand == -1 then target = Hand.flipPose(target) end
 	local alpha = 1 - math.exp(-speed * dt)
 	local pitch = (char == player.Character and mode == "Gun") and localAimPitch() or 0
 	local yaw, lean = target.Torso or 0, target.Lean or 0
@@ -402,7 +380,7 @@ end
 -- holster vs. in-hand visibility. The holstered copy (built by the server) is shown with Transparency; the tool in
 -- hand with LocalTransparencyModifier (the first-person viewmodel manages the local tool itself).
 local vmToolRef: Tool? = nil
-local RING_CENTER = CFrame.identity -- the tool grip sits on the centre of the ring stack (the finger axis runs along X)
+local GUN_KICK = 7 -- deg the barrel flips up on a shot (third person)
 local GUN_GRIP_YAW = 10 -- deg: points the barrel back down the aim line with the angled two-handed R6 hold
 local function applyHolsterVisibility(rig, char: Model, tool: Tool?, holsterShown: boolean, toolHidden: boolean)
 	rig.toolHidden = toolHidden
@@ -461,6 +439,7 @@ RunService.PreSimulation:Connect(function(dt)
 		rig.weight += (wTarget - rig.weight) * (1 - math.exp(-14 * dt))
 
 		if hum.RigType == Enum.HumanoidRigType.R6 then
+			local passing = Hand.step(rig, char, mode ~= nil and tool ~= nil and not reaching, now)
 			-- while fading out after holstering, keep the arm low instead of drifting back toward the last guard
 			local override
 			if holstering then
@@ -471,6 +450,8 @@ RunService.PreSimulation:Connect(function(dt)
 				override = R6_POSES.Holster
 			elseif char:GetAttribute("Blocking") and mode == "Knuckles" then
 				override = R6_POSES.Block
+			elseif passing then
+				override = Hand.MEET
 			end
 			if rig.weight > 0.001 then poseR6(rig, char, mode, dt, now, override) end
 		else
@@ -545,32 +526,35 @@ RunService.PreSimulation:Connect(function(dt)
 			stepSpring(rig.parts.Hammer, dt, 900, 40)
 			stepSpring(rig.parts.Cylinder, dt, 260, 26)
 			stepSpring(rig.parts.Knuckles, dt, 300, 22)
+			-- the ring grip: folded in the holster, snaps open into the hand, folds again during the twirl on the way back
+			-- (as knuckles the weapon stays folded the whole time)
+			rig.parts.Rings.target = (drawT < HS.DrawSwap or (mode == nil and holsterT > 0.14) or (mode or rig.lastMode) == "Knuckles") and Config.RingFold or 0
+			stepSpring(rig.parts.Rings, dt, 900, 42)
 			local handle = tool:FindFirstChild("Handle")
 			if handle then
 				local function setM(name, cf)
 					local m = handle:FindFirstChild(name .. "Motor") :: Motor6D?
 					if m then m.Transform = cf end
 				end
-				setM("Blade", CFrame.Angles(rad(rig.parts.Blade.x), 0, 0))
-				setM("Trigger", CFrame.Angles(rad(rig.parts.Trigger.x), 0, 0))
-				setM("Hammer", CFrame.Angles(rad(rig.parts.Hammer.x), 0, 0))
-				setM("Cylinder", CFrame.Angles(0, 0, rad(rig.parts.Cylinder.x)))
-				setM("Knuckles", Config.PartTransform("Knuckles", rig.parts.Knuckles.x))
+				setM("Blade", Config.PartTransform("Blade", rig.parts.Blade.x))
+				setM("Trigger", Config.PartTransform("Trigger", rig.parts.Trigger.x))
+				setM("Hammer", Config.PartTransform("Hammer", rig.parts.Hammer.x))
+				setM("Cylinder", Config.PartTransform("Cylinder", rig.parts.Cylinder.x))
+				setM("Knuckles", Config.PartTransform("Rings", rig.parts.Rings.x) * Config.PartTransform("Knuckles", rig.parts.Knuckles.x))
 			end
 			-- grip orientation per mode (local visual only)
 			local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
 			local gripWeld = hand and hand:FindFirstChild("RightGrip") :: Weld?
-			-- the hand stays in the rings: when the ring grip folds, the grip frame folds with it (same hinge transform).
-			-- Folding also turns the hand over inside the rings (180 deg about the finger axis) so the gun body sits in the
-			-- palm and the rings face out over the knuckles.
-			local kn = handle and handle:FindFirstChild("KnucklesMotor") :: Motor6D?
-			local kx = rig.parts.Knuckles.x
-			rig.foldCF = kn and (kn.C0 * Config.PartTransform("Knuckles", kx) * kn.C0:Inverse()) or CFrame.identity
-			local kf = math.clamp(kx, 0, 1)
-			-- ...and slides forward a touch so the rings stand proud of the fist like a knuckle duster
-			local flip = RING_CENTER * CFrame.Angles(math.pi * kf, 0, 0) * RING_CENTER:Inverse() * CFrame.new(0, 0, 0.18 * kf)
+			-- knuckles: the folded weapon turns in the hand, frame into the palm and rings out over the knuckles
+			local kf = math.clamp(rig.parts.Knuckles.x, 0, 1)
 			rig.gunYaw = (rig.gunYaw or 0) + (((mode == "Gun" and hum.RigType == Enum.HumanoidRigType.R6) and GUN_GRIP_YAW or 0) - (rig.gunYaw or 0)) * (1 - math.exp(-14 * dt))
-			rig.gripCF = rig.foldCF * tool.Grip * flip
+			-- the hand holds the ring grip: while the rings fold or open (drawing, holstering) the frame swings round the hand,
+			-- not the other way round. Both grips are kept relative to the rings.
+			local kn = handle and handle:FindFirstChild("KnucklesMotor") :: Motor6D?
+			local function ringTurn(deg: number): CFrame
+				return kn and (kn.C0 * Config.PartTransform("Rings", deg) * kn.C0:Inverse()) or CFrame.identity
+			end
+			rig.gripCF = ringTurn(rig.parts.Rings.x) * tool.Grip:Lerp(ringTurn(Config.RingFold):Inverse() * Config.KnuckleGrip, kf)
 			-- holster twirl: one spin on the finger as it comes off the aim
 			local twirl = 0
 			if mode == nil and rig.holsterStart then
@@ -578,10 +562,28 @@ RunService.PreSimulation:Connect(function(dt)
 				if s < 1 then twirl = 360 * s * s * (3 - 2 * s) end
 			end
 			if gripWeld then
-				gripWeld.C1 = rig.gripCF * CFrame.Angles(0, rad(rig.gunYaw), 0) * CFrame.Angles(rad(twirl), 0, 0)
+				local c1 = rig.gripCF * CFrame.Angles(0, rad(rig.gunYaw), 0) * CFrame.Angles(rad(twirl), 0, 0)
+				if rig.kickAt and mode == "Gun" then -- recoil: the barrel kicks up about the hand, then settles
+					local e = now - rig.kickAt
+					if e < 0.4 then c1 *= CFrame.Angles(rad(-GUN_KICK * (e < 0.03 and e / 0.03 or math.exp(-(e - 0.03) * 16))), 0, 0) end
+				end
+				local arm = rig.hand == -1 and char:FindFirstChild("Left Arm") or hand
+				if rig.hand == -1 then
+					c1 = Hand.mirrorHandle(gripWeld.C0 * c1:Inverse(), c1.Position):Inverse() * gripWeld.C0
+				end
+				if rig.weldHand ~= rig.hand then -- changing hands: start from where the weapon is and settle into the new grip
+					rig.weldHand, rig.weldT = rig.hand, now
+					rig.weldFrom = handle.CFrame:Inverse() * arm.CFrame * gripWeld.C0
+				end
+				if gripWeld.Part0 ~= arm then gripWeld.Part0 = arm end
+				if rig.weldFrom then
+					local s = (now - rig.weldT) / Hand.BLEND
+					if s < 1 then c1 = rig.weldFrom:Lerp(c1, s * s * (3 - 2 * s)) else rig.weldFrom = nil end
+				end
+				gripWeld.C1 = c1
 			end
 		end
-		-- movement layer on top of the weapon pose (lean, bank, pump, air, landing, dash / slide / vault)
+		-- movement layer on top of the weapon pose (lean, bank, pump, air, landing, dash / vault)
 		MoveLayer.apply(char, rig.weight, dt, now)
 	end
 end)
@@ -793,6 +795,8 @@ Fx.OnClientEvent:Connect(function(data)
 				playSound(S.Punch, root, 0.6, (data.combo or 1) >= 3 and 0.85 or 1)
 			end
 		end
+	elseif kind == "Hit" and data.dot then
+		damageNumber(nil, data.pos, data.amount, Color3.fromRGB(210, 31, 60), false) -- bleeding: just the number (drops: ApacheMeleeFx)
 	elseif kind == "Hit" then
 		local cfg = Config.Modes[data.mode]
 		damageNumber(data.target, data.pos, data.amount, cfg.Color, data.crit)
@@ -806,7 +810,7 @@ Fx.OnClientEvent:Connect(function(data)
 		local at = (tgt and tgt:FindFirstChild("HumanoidRootPart")) or workspace
 		playSound(hs, at, data.crit and 0.75 or 0.55)
 		if data.attacker == player then
-			addShake(data.crit and 0.5 or 0.25)
+			addShake(data.mode == "Knuckles" and (data.crit and 0.95 or 0.4) or (data.crit and 0.5 or 0.25)) -- punches land heavier
 			if UI then
 				if data.killed and UI.killMarker then
 					UI.killMarker()
@@ -827,24 +831,27 @@ Fx.OnClientEvent:Connect(function(data)
 		if char then
 			local rig = getRig(char)
 			local root = char:FindFirstChild("HumanoidRootPart")
+			-- the pose and clicks are authored for 1.6 s; stretch them to the real reload time
+			local ks = (tonumber(data.time) or 1.6) / 1.6
 			rig.action6, rig.action, rig.actionMode, rig.actionStart = R6_RELOAD, nil, "Gun", os.clock()
+			rig.actionScale = ks
 			rig.reloadGen = (rig.reloadGen or 0) + 1
 			local gen = rig.reloadGen
 			-- hammer to half-cock so the cylinder turns freely
 			rig.parts.Hammer.target = 14
-			rig.hammerDropUntil = os.clock() + 1.35
+			rig.hammerDropUntil = os.clock() + 1.35 * ks
 			playSound(Config.Sounds.Reload, root, 0.5)
 			local function live() return rigs[char] == rig and rig.reloadGen == gen end
 			-- one chamber per thumbed round, each with a click
 			for k = 1, 3 do
-				task.delay(0.34 + k * 0.24, function()
+				task.delay((0.34 + k * 0.24) * ks, function()
 					if not live() then return end
 					rig.parts.Cylinder.target += 60
 					playSound(Config.Sounds.EmptyClick, root, 0.25)
 				end)
 			end
 			-- snapped shut: a flourish spin and the re-cock
-			task.delay(1.24, function()
+			task.delay(1.24 * ks, function()
 				if not live() then return end
 				rig.parts.Cylinder.target += 540
 				playSound(Config.Sounds.Recock or Config.Sounds.GunCock, root, 0.5)
@@ -952,7 +959,7 @@ RunService.RenderStepped:Connect(function(dt)
 	if not (char and hum) then return end
 	local maxSt = char:GetAttribute("MaxStamina") or ST.Max
 	hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, (char:GetAttribute("Stamina") or maxSt) >= ST.JumpCost)
-	local fovGoal = (char:GetAttribute("Dashing") and 86) or (char:GetAttribute("Sliding") and 82) or (char:GetAttribute("Sprinting") and 78) or 70
+	local fovGoal = (char:GetAttribute("Dashing") and 86) or (char:GetAttribute("Rush") and 80) or (char:GetAttribute("Sprinting") and 78) or 70
 	camera.FieldOfView += (fovGoal - camera.FieldOfView) * (1 - math.exp(-8 * dt))
 end)
 
@@ -980,7 +987,15 @@ local function onCharacter(char: Model)
 	end)
 	char:GetAttributeChangedSignal("ApacheMode"):Connect(function()
 		if blockHeld and char:GetAttribute("ApacheMode") ~= "Knuckles" then blockHeld = false; Defend:FireServer("Block", false) end
+		local prevMode = currentMode
 		currentMode = char:GetAttribute("ApacheMode")
+		getRig(char).combo = 0
+		if currentMode and currentMode ~= prevMode then -- no attacking until the draw has played out (the server checks it too)
+			local lock = prevMode == nil and Config.Holster.DrawAttackLock or Config.Holster.SwapAttackLock
+			getRig(char).attackLockUntil = os.clock() + lock
+			startCooldown(currentMode, lock)
+		end -- a new weapon starts a new combo (the server does the same)
+		player:SetAttribute("ApacheCombo", 0)
 		hum.AutoRotate = currentMode == nil
 		refreshHud()
 		refreshAmmo()
@@ -998,10 +1013,11 @@ local function onCharacter(char: Model)
 				local cfg = Config.Get(mode)
 				if not cfg or (UI and UI.shopOpen) or tool.Parent ~= char then return false end
 				local now = os.clock()
-				if now - lastAttack < cfg.Cooldown then return false end
-				-- stamina gate (the server re-checks; this keeps the animation from playing when it would be refused)
 				local rigc = getRig(char)
 				local nextCombo = (now - (rigc.lastSwing or 0) > (cfg.ComboWindow or 1)) and 1 or (rigc.combo or 0) + 1
+				if now - lastAttack < Config.AttackCooldown(mode, nextCombo - 1) then return false end -- longer after a 3rd punch
+				if now < (rigc.attackLockUntil or 0) then return false end -- still drawing it
+				-- stamina gate (the server re-checks; this keeps the animation from playing when it would be refused)
 				local fires = mode ~= "Gun" or (not tool:GetAttribute("Reloading") and (tool:GetAttribute("Ammo") or 0) > 0)
 				if fires and (char:GetAttribute("Stamina") or ST.Max) < Config.AttackCost(mode, nextCombo) then
 					if not auto then flashStamina() end
@@ -1010,7 +1026,7 @@ local function onCharacter(char: Model)
 				if mode == "Gun" and tool:GetAttribute("Reloading") then return false end
 				if auto and mode == "Gun" and (tool:GetAttribute("Ammo") or 0) <= 0 then return false end -- holding fire on empty: no click spam
 				lastAttack = now
-				startCooldown(mode, cfg.Cooldown)
+				startCooldown(mode, Config.AttackCooldown(mode, nextCombo))
 				local aim: Vector3? = nil
 				if mode == "Gun" then
 					local mp = UserInputService:GetMouseLocation()
@@ -1027,6 +1043,10 @@ local function onCharacter(char: Model)
 					if now - (rig.lastSwing or 0) > (cfg.ComboWindow or 1) then rig.combo = 0 end
 					rig.combo = (rig.combo or 0) + 1
 					rig.lastSwing = now
+					if mode == "Knuckles" then -- for the counter (ApacheCombo)
+						player:SetAttribute("ApacheComboAt", now)
+						player:SetAttribute("ApacheCombo", rig.combo)
+					end
 					playAction(char, mode, rig.combo)
 					local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 					-- assist: turn onto the nearest enemy just off-centre so the swing reads right (the server assists too)
@@ -1084,7 +1104,7 @@ do
 	end)
 end
 
--- crosshair bloom: shows the extra spread the server applies while sliding / dashing / weaving / airborne / sprinting
+-- crosshair bloom: shows the extra spread the server applies while dashing / weaving / airborne / sprinting
 do
 	local vis = 0
 	RunService.RenderStepped:Connect(function(dt)
@@ -1093,7 +1113,6 @@ do
 		if not (c and r and UI and UI.setSpread) then return end
 		local MS = Config.MoveSpread
 		local t = 0
-		if c:GetAttribute("Sliding") then t = MS.Slide end
 		if c:GetAttribute("Dashing") then t = math.max(t, MS.Dash) end
 		if c:GetAttribute("Dodging") then t = math.max(t, MS.Dodge) end
 		-- off the ground only: walking up or down stairs isn't jumping
@@ -1143,7 +1162,10 @@ RunService.RenderStepped:Connect(function(dt)
 	else
 		point = ray.Origin + ray.Direction * 800 -- sky: face along the cursor ray
 	end
-	local flat = Vector3.new(point.X - root.Position.X, 0, point.Z - root.Position.Z)
+	-- measured from where the camera is centred, which turning can't move (while a shoulder offset is easing out, or a menu
+	-- has freed the mouse from shift lock, that isn't the body)
+	local centre = root.CFrame * hum.CameraOffset
+	local flat = Vector3.new(point.X - centre.X, 0, point.Z - centre.Z)
 	if flat.Magnitude < 0.75 then return end -- cursor on top of yourself: keep the current facing
 	local goal = CFrame.lookAt(root.Position, root.Position + flat)
 	root.CFrame = root.CFrame:Lerp(goal, 1 - math.exp(-22 * dt))
@@ -1191,6 +1213,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not (root and hum) then return end
 	if currentMode == "Knuckles" then
+		if os.clock() - blockEndAt < Config.Defense.BlockCooldown then return end -- the guard needs a moment before it can go up again
 		blockHeld = true
 		Defend:FireServer("Block", true)
 	elseif currentMode == "Knife" then
@@ -1203,6 +1226,8 @@ end)
 UserInputService.InputEnded:Connect(function(input)
 	if input.KeyCode == Config.Defense.Key and blockHeld then
 		blockHeld = false
+		blockEndAt = os.clock()
+		player:SetAttribute("ApacheBlockReady", blockEndAt + Config.Defense.BlockCooldown) -- for the BLOCK chip (ApacheCooldowns)
 		Defend:FireServer("Block", false)
 	end
 end)
@@ -1236,8 +1261,13 @@ end
 local VM_POSE = {
 	Gun = { pos = V3(0.78, -0.55, -2.35), rot = V3(3, 11, -4) },
 	Knife = { pos = V3(1.0, -0.85, -2.2), rot = V3(20, 30, -32) }, -- canted so the blade reads against the sky
-	Knuckles = { pos = V3(0.64, -0.42, -1.75), rot = V3(-25, 180, 0) }, -- rings out front over the knuckles, body back in the palm
+	Knuckles = nil :: any, -- below
 }
+do -- the fist goes here, palm-down and tipped up so the rings read from above; the weapon sits in it the same way as in third person (Config.KnuckleGrip)
+	local cf = CFrame.new(0.62, -0.66, -2) * eul(V3(46, 8, 78)) * Config.KnuckleGrip:Inverse()
+	local x, y, z = cf:ToEulerAnglesYXZ()
+	VM_POSE.Knuckles = { pos = cf.Position, rot = V3(math.deg(x), math.deg(y), math.deg(z)) }
+end
 -- left hand: Gun = support hand relative to the right hand; others = camera-space position + roll
 local VM_LEFT = {
 	Gun = CFrame.new(-0.12, -0.12, 0.18) * CFrame.fromEulerAnglesYXZ(0, rad(-10), rad(25)),
@@ -1264,6 +1294,7 @@ local vm = {
 	action = nil :: any, actionMode = nil :: string?, actionStart = 0,
 	recoil = spring(0), equip = spring(1), reload = spring(0), swayX = spring(0), swayY = spring(0),
 	bobT = 0, lastMode = nil :: string?, visible = false, hidden = {} :: { BasePart },
+	hand = 1, handWant = 1, handAt = 0, cross = 0, handPos = {} :: { [string]: Vector3 }, -- weapon hand (see Hand)
 }
 
 local VM_HAND_SCALE = V3(0.55, 0.7, 0.55)
@@ -1513,26 +1544,33 @@ local function placeBlockArm(arm, handPos: Vector3, shoulder: Vector3, xHint: Ve
 	local rot = CFrame.fromMatrix(Vector3.zero, x, up, x:Cross(up))
 	arm.part.CFrame = rot + (handPos + up * arm.half) -- the arm's bottom face sits on the hand point
 end
-local function poseR6Viewmodel(b, camCF: CFrame, handleCF: CFrame, grip: CFrame, mode: string, aPosL: Vector3?, bob: Vector3, eq: number, dt: number)
-	local gripPoint = (handleCF * grip).Position -- where the fist sits on the ring grip
-	placeBlockArm(b.arms["Right Arm"], gripPoint, camCF * VM_SHOULDER_R6.Right, handleCF.XVector)
+-- `held` is the weapon's camera-space pose as if held in the right hand; handleCF is where it really is
+local function poseR6Viewmodel(b, camCF: CFrame, held: CFrame, handleCF: CFrame, grip: CFrame, mode: string, aPosL: Vector3?, bob: Vector3, eq: number, dt: number)
+	local left = vm.hand == -1
+	local main, off = left and "Left" or "Right", left and "Right" or "Left"
+	local hp = vm.handPos
+	-- the fist sits on the ring grip; just after changing hands it slides over from where it was
+	local gripPoint = camCF:PointToObjectSpace((handleCF * grip).Position)
+	local k = math.clamp((os.clock() - vm.handAt) / Hand.BLEND, 0, 1)
+	hp[main] = (k < 1 and hp[main]) and hp[main]:Lerp(gripPoint, k) or gripPoint
+	placeBlockArm(b.arms[main .. " Arm"], camCF * hp[main], camCF * VM_SHOULDER_R6[main], camCF:VectorToWorldSpace((left and Hand.mirror(held * grip) or held * grip).XVector))
 	local target: Vector3
 	if mode == "Gun" then
-		target = handleCF * VM_LEFT_R6.Gun
+		target = held * VM_LEFT_R6.Gun
 		-- reloading: the support hand goes to the cylinder and works the rounds in
 		local rl = vm.reload.x
 		if rl > 0.01 then
 			local t = os.clock()
-			local cyl = handleCF * V3(-0.46, 0.1 + math.sin(t * 15) * 0.07, -0.08 + math.cos(t * 15) * 0.05)
+			local cyl = held * V3(-0.46, 0.1 + math.sin(t * 15) * 0.07, -0.08 + math.cos(t * 15) * 0.05)
 			target = target:Lerp(cyl, math.clamp(rl, 0, 1))
 		end
 	else
-		target = camCF * (VM_LEFT_R6[mode] + (aPosL or Vector3.zero) + bob * 0.8 + V3(0, -0.9 * eq, 0))
+		target = VM_LEFT_R6[mode] + (aPosL or Vector3.zero) + bob * 0.8 + V3(0, -0.9 * eq, 0)
 	end
-	-- ease the left hand between holds in camera space (turning the camera never lags it)
-	local lc = camCF:PointToObjectSpace(target)
-	vm.hl6 = vm.hl6 and vm.hl6:Lerp(lc, 1 - math.exp(-16 * dt)) or lc
-	placeBlockArm(b.arms["Left Arm"], camCF * vm.hl6, camCF * VM_SHOULDER_R6.Left, camCF.XVector)
+	if left then target = V3(-target.X, target.Y, target.Z) end
+	-- ease the support hand between holds in camera space (turning the camera never lags it)
+	hp[off] = hp[off] and hp[off]:Lerp(target, 1 - math.exp(-16 * dt)) or target
+	placeBlockArm(b.arms[off .. " Arm"], camCF * hp[off], camCF * VM_SHOULDER_R6[off], camCF.XVector)
 end
 
 RunService:BindToRenderStep("ApacheViewmodel", Enum.RenderPriority.Camera.Value + 2, function(dt)
@@ -1550,14 +1588,14 @@ RunService:BindToRenderStep("ApacheViewmodel", Enum.RenderPriority.Camera.Value 
 
 	-- over-the-shoulder offset only makes sense in third person
 	if hum then
-		-- armed = shift lock over a shoulder (E swaps sides); the gun sits a touch higher and wider
+		-- shift lock = over a shoulder (Q swaps sides); the gun sits a touch higher and wider. Unlocked, the camera stays centred:
+		-- the offset turns with the body, so facing the cursor moved the cursor's point, which turned the body again (it spun)
 		local goal = Vector3.zero
-		if (mode or player:GetAttribute("ApacheShiftLock")) and not fp then
+		if player:GetAttribute("ApacheShiftLock") and not fp then
 			local base = mode == "Gun" and Config.GunCameraOffset or Vector3.new(1.75, 0.2, 0)
 			local side = (player:GetAttribute("ApacheShoulder") :: number?) or 1
 			goal = Vector3.new(base.X * side, base.Y, base.Z)
 		end
-		goal += Vector3.new(0, -((char :: Model):GetAttribute("MoveCamDrop") or 0), 0) -- slide lowers the view
 		hum.CameraOffset = hum.CameraOffset:Lerp(goal, 1 - math.exp(-12 * dt))
 	end
 
@@ -1630,24 +1668,33 @@ RunService:BindToRenderStep("ApacheViewmodel", Enum.RenderPriority.Camera.Value 
 	end
 	aPosR = vstep(vm.sm.pR, aPosR, 560, 40)
 	aRotR = vstep(vm.sm.rR, aRotR, 520, 38)
-	aPosL = vstep(vm.sm.pL, aPosL, 520, 38) + V3(0.5, 0.62, 0.55) * bw
+	aPosL = vstep(vm.sm.pL, aPosL, 520, 38) + V3(0.3, 0.62, 0.55) * bw
 	aRotL = vstep(vm.sm.rL, aRotL, 480, 36)
 	local breathe = V3(math.sin(os.clock() * 1.7) * 0.006, math.sin(os.clock() * 1.3) * 0.012, 0) -- idle sway
 	local eq, rc, rl = vm.equip.x, vm.recoil.x, vm.reload.x
 	-- eq: 1 = down at the hip (draw / holster), 0 = up in the hold. Coming up it sweeps in from the lower right and rolls level
 	local posR = pose.pos + (aPosR or Vector3.zero) + bob * (1 - 0.6 * bw) + breathe + V3(0.35 * eq, -0.9 * eq, 0.2 * eq) + V3(-0.12 * rl, 0.12 * rl, 0.08 * rc + 0.1 * rl)
-		+ V3(-0.42, 0.55, 0.5) * bw
-	local extra = (aRotR or Vector3.zero) + V3(-40 * eq + 9 * rc + 18 * rl + vm.swayY.x, vm.swayX.x + 14 * rl - 10 * eq, 50 * rl + 35 * eq)
-		+ V3(22, 14, 28) * bw
+		+ V3(-0.1, 0.55, 0.3) * bw
+	-- weapon hand: cross = 0 right, 1 left; the arms trade places halfway across
+	local side = b.r6 and Hand.sideOf(char :: Model) or 1
+	if side ~= vm.handWant then vm.handWant, vm.swapAt, vm.crossAt = side, os.clock(), os.clock() end
+	if vm.hand ~= side and os.clock() - (vm.crossAt or 0) > Hand.PASS then vm.hand, vm.handAt = side, os.clock() end
+	local cg = side == -1 and 1 or 0
+	vm.cross += (cg - vm.cross) * (1 - math.exp(-16 * dt))
+	if math.abs(cg - vm.cross) < 0.002 then vm.cross = cg end
+	local extra = (aRotR or Vector3.zero) + V3(-40 * eq + 9 * rc + 18 * rl + vm.swayY.x, vm.swayX.x * (1 - 2 * vm.cross) + 14 * rl - 10 * eq, 50 * rl + 35 * eq)
+		+ V3(22, 6, 8) * bw
 	local camCF = camera.CFrame
-	local handleCF = camCF * CFrame.new(posR) * eul(extra) * eul(pose.rot)
+	local grip = (rigL :: any).gripCF or (tool :: Tool).Grip
+	local held = CFrame.new(posR) * eul(extra) * eul(pose.rot)
+	local handleCF = camCF * (vm.cross == 0 and held or held:Lerp(Hand.mirrorHandle(held, grip.Position), vm.cross))
 
 	b.handle.CFrame = handleCF
 	local rig = getRig(char :: Model)
 	local angles = {
-		Blade = CFrame.Angles(rad(rig.parts.Blade.x), 0, 0), Trigger = CFrame.Angles(rad(rig.parts.Trigger.x), 0, 0),
-		Hammer = CFrame.Angles(rad(rig.parts.Hammer.x), 0, 0), Cylinder = CFrame.Angles(0, 0, rad(rig.parts.Cylinder.x)),
-		Knuckles = Config.PartTransform("Knuckles", rig.parts.Knuckles.x),
+		Blade = Config.PartTransform("Blade", rig.parts.Blade.x), Trigger = Config.PartTransform("Trigger", rig.parts.Trigger.x),
+		Hammer = Config.PartTransform("Hammer", rig.parts.Hammer.x), Cylinder = Config.PartTransform("Cylinder", rig.parts.Cylinder.x),
+		Knuckles = Config.PartTransform("Rings", rig.parts.Rings.x) * Config.PartTransform("Knuckles", rig.parts.Knuckles.x),
 	}
 	local placed = { Handle = handleCF }
 	for name, r in pairs(b.roots) do
@@ -1661,7 +1708,7 @@ RunService:BindToRenderStep("ApacheViewmodel", Enum.RenderPriority.Camera.Value 
 	end
 
 	if b.r6 then
-		poseR6Viewmodel(b, camCF, handleCF, rig.gripCF or (tool :: Tool).Grip, mode, aPosL, bob, eq, dt)
+		poseR6Viewmodel(b, camCF, held, handleCF, grip, mode, aPosL, bob, eq, dt)
 		return
 	end
 	local handR = handleCF * (rig.gripCF or (tool :: Tool).Grip) * b.gripInv

@@ -1,7 +1,7 @@
 --!strict
 -- Missions + stats, client side (same ink style as ApacheUI):
 --   * HUD tracker (top-left, under the settings gear): the three active missions with progress
---   * Journal (J): MISSIONS and STATS tabs
+--   * Journal (J): MISSIONS, STATS and WEAPONS tabs (WEAPONS is built by ApacheWeapons), and REPLAY TUTORIAL
 --   * a "MISSION COMPLETE" banner when one pays out
 -- Data comes from player attributes "Missions" / "Stats" (JSON) published by ApacheEconomy.
 local Players = game:GetService("Players")
@@ -72,10 +72,24 @@ local card = new("CanvasGroup", { Name = "Tracker", BackgroundColor3 = INK.bg, B
 	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
 })
 local hudScale = new("UIScale", { Parent = card })
-local missionsHdr = text({ Text = "", TextSize = 13, FontFace = F_BOLD, TextColor3 = INK.dim, LayoutOrder = 0, Parent = card })
-do -- header shows the player's own journal key
+-- the header is a button: it opens the journal on its MISSIONS tab (wired below, next to setOpen)
+local missionsBtn = new("TextButton", { Name = "MissionsButton", AutoButtonColor = false, Text = "", LayoutOrder = 0, BackgroundColor3 = INK.bone,
+	BackgroundTransparency = 0.88, Size = UDim2.new(1, 0, 0, 30), Parent = card }, {
+	new("UICorner", { CornerRadius = UDim.new(0, 6) }),
+	new("UIStroke", { Color = INK.bone, Transparency = 0.75, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+})
+local missionsHdr = text({ Text = track("MISSIONS", 2), TextSize = 15, FontFace = F_BOLD, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Parent = missionsBtn })
+local missionsCap = new("Frame", { Name = "Key", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -7, 0.5, 0), Size = UDim2.fromOffset(20, 18),
+	AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = INK.bone, Parent = missionsBtn }, {
+	new("UICorner", { CornerRadius = UDim.new(0, 4) }), new("UIPadding", { PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5) }),
+})
+local missionsKey = new("TextLabel", { BackgroundTransparency = 1, Size = UDim2.new(0, 10, 1, 0), AutomaticSize = Enum.AutomaticSize.X, TextSize = 12, FontFace = F_BOLD,
+	TextColor3 = INK.bg, Text = "", Parent = missionsCap })
+missionsBtn.MouseEnter:Connect(function() tween(missionsBtn, 0.15, { BackgroundColor3 = INK.crimson, BackgroundTransparency = 0.15 }) end)
+missionsBtn.MouseLeave:Connect(function() tween(missionsBtn, 0.2, { BackgroundColor3 = INK.bone, BackgroundTransparency = 0.88 }) end)
+do -- its keycap shows the player's own journal key
 	local Keys = require(Apache:WaitForChild("Keybinds"))
-	local function hdr() missionsHdr.Text = track("MISSIONS", 2) .. "   " .. track(Keys.label("Journal"), 1) end
+	local function hdr() missionsKey.Text = Keys.label("Journal") end
 	Keys.Changed:Connect(hdr)
 	hdr()
 end
@@ -104,7 +118,7 @@ local function placeHud(animate: boolean?)
 	local s = math.clamp(math.min(v.Y / 1080 * 1.35, v.X / 1000), 0.66, 1.15)
 	hudScale.Scale = s
 	-- bottom-left, stacked just above the health / stamina block (ApacheUI vitals: 34 px in, 58 px up, 142 px tall;
-	-- the dash / slide chips fill the strip under it)
+	-- the dash / shift lock chips fill the strip under it)
 	card.AnchorPoint = Vector2.new(0, 1)
 	local w = 300 * s
 	local x = collapsed and -(w + 20) or 34
@@ -146,7 +160,7 @@ new("ImageLabel", { BackgroundTransparency = 1, Image = IMG.grain, ScaleType = E
 text({ Text = track("JOURNAL", 3), TextSize = 40, FontFace = F_BOLD, Position = UDim2.fromOffset(56, 28), Parent = win })
 text({ Text = track("J  TO CLOSE", 2), TextSize = 13, TextColor3 = INK.dim, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -56, 0, 44), Parent = win })
 -- tabs
-local tabsF = new("Frame", { Name = "Tabs", BackgroundTransparency = 1, Position = UDim2.fromOffset(56, 92), Size = UDim2.fromOffset(400, 36), Parent = win })
+local tabsF = new("Frame", { Name = "Tabs", BackgroundTransparency = 1, Position = UDim2.fromOffset(56, 92), Size = UDim2.fromOffset(748, 36), Parent = win })
 local tabLine = new("ImageLabel", { BackgroundTransparency = 1, Image = IMG.underline, ImageColor3 = INK.crimson, Size = UDim2.fromOffset(120, 12),
 	Position = UDim2.fromOffset(-6, 28), Parent = tabsF })
 new("ImageLabel", { BackgroundTransparency = 1, Image = IMG.underline, ImageColor3 = INK.faint, ImageTransparency = 0.2, Size = UDim2.fromOffset(748, 8),
@@ -154,7 +168,7 @@ new("ImageLabel", { BackgroundTransparency = 1, Image = IMG.underline, ImageColo
 local pages: { [string]: Frame } = {}
 local tabs: { [string]: any } = {}
 local activeTab = "Missions"
-for i, name in ipairs({ "Missions", "Stats" }) do
+for i, name in ipairs({ "Missions", "Stats", "Weapons" }) do
 	local b = new("TextButton", { Name = name .. "Tab", Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Position = UDim2.fromOffset((i - 1) * 170, 0),
 		Size = UDim2.fromOffset(150, 32), Parent = tabsF })
 	local l = text({ Text = track(string.upper(name), 3), TextSize = 19, TextColor3 = INK.dim, Position = UDim2.fromOffset(0, 2), Parent = b })
@@ -195,8 +209,48 @@ for i, s in ipairs(Config.StatList) do
 		TextXAlignment = Enum.TextXAlignment.Right, TextSize = 17, FontFace = F_BOLD, TextColor3 = INK.bone, Text = "0", Parent = cell })
 end
 
+-- weapons page: what each weapon does, with moving examples. It only runs while you can see it
+local weapons = require(script.Parent:WaitForChild("ApacheWeapons"))(pages.Weapons, { new = new, text = text, track = track, tween = tween, INK = INK, IMG = IMG,
+	bold = F_BOLD, regular = F_REG, scale = function(): number return holderScale.Scale end })
+
+-- replay the tutorial: the second click starts it, since it takes you out of the arena. The server refuses in the middle of a fight
+do
+	local Remote = Apache:WaitForChild("Remotes"):WaitForChild("Tutorial") :: RemoteEvent
+	local b = new("TextButton", { Name = "ReplayTutorial", Text = "", AutoButtonColor = false, BackgroundColor3 = INK.bone, BackgroundTransparency = 0.88, AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 0, 0, -2), Size = UDim2.fromOffset(212, 32), Parent = tabsF }, {
+		new("UICorner", { CornerRadius = UDim.new(0, 6) }),
+		new("UIStroke", { Color = INK.bone, Transparency = 0.6, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+	})
+	local l = text({ TextSize = 15, FontFace = F_BOLD, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Parent = b })
+	local sure, g = false, 0
+	local function say(s: string, hot: boolean, back: number?)
+		g += 1
+		local mine = g
+		l.Text = track(s, 1)
+		tween(b, 0.15, { BackgroundColor3 = hot and INK.crimson or INK.bone, BackgroundTransparency = hot and 0.1 or 0.88 })
+		if back then task.delay(back, function() if mine == g then sure = false; say("REPLAY TUTORIAL", false) end end) end
+	end
+	say("REPLAY TUTORIAL", false)
+	b.Activated:Connect(function()
+		if sure then
+			sure = false
+			say("STARTING", false, 2)
+			Remote:FireServer("Replay")
+		else
+			sure = true
+			say("LEAVE THE ARENA?", true, 3)
+		end
+	end)
+	Remote.OnClientEvent:Connect(function(m) if m.kind == "NoReplay" then say("NOT DURING A FIGHT", true, 2.5) end end)
+	local function shown() b.Visible = not player:GetAttribute("InTutorial") end
+	player:GetAttributeChangedSignal("InTutorial"):Connect(shown)
+	shown()
+end
+
+local open = false
 local function setTab(name: string)
 	activeTab = name
+	weapons.show(open and name == "Weapons")
 	for n, t in pairs(tabs) do
 		tween(t.label, 0.25, { TextColor3 = n == name and INK.bone or INK.dim })
 		pages[n].Visible = n == name
@@ -259,12 +313,12 @@ player:GetAttributeChangedSignal("Missions"):Connect(refreshMissions)
 player:GetAttributeChangedSignal("Stats"):Connect(refreshStats)
 refreshMissions()
 refreshStats()
-local function applyTracker() card.Visible = player:GetAttribute("SettingTracker") ~= false; tab.Visible = card.Visible end
+local function applyTracker() card.Visible = player:GetAttribute("SettingTracker") ~= false and not player:GetAttribute("InTutorial"); tab.Visible = card.Visible end
+player:GetAttributeChangedSignal("InTutorial"):Connect(applyTracker)
 player:GetAttributeChangedSignal("SettingTracker"):Connect(applyTracker)
 applyTracker()
 
 --------------------------------------------------------------------------- open / close
-local open = false
 local gen = 0
 local function setOpen(on: boolean)
 	if on == open then return end
@@ -287,11 +341,17 @@ local function setOpen(on: boolean)
 	else
 		tween(shade, 0.25, { BackgroundTransparency = 1 })
 		tween(win, 0.22, { GroupTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		task.delay(0.24, function() if g == gen then jgui.Enabled = false end end)
+		task.delay(0.24, function() if g == gen then jgui.Enabled = false; weapons.show(false) end end)
 		local c = player.Character
 		UserInputService.MouseIconEnabled = not (c and c:GetAttribute("ApacheMode") == "Gun") or UserInputService.TouchEnabled
 	end
 end
+player:GetAttributeChangedSignal("InTutorial"):Connect(function() if player:GetAttribute("InTutorial") then setOpen(false) end end)
+missionsBtn.Activated:Connect(function()
+	if open and activeTab == "Missions" then setOpen(false) return end
+	setTab("Missions")
+	setOpen(true)
+end)
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then return end
 	if input.KeyCode == Config.Keys.Journal then setOpen(not open)

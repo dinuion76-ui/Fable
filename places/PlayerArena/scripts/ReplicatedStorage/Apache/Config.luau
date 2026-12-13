@@ -10,6 +10,7 @@ Config.Order = { "Gun", "Knife", "Knuckles" }
 Config.Modes = {
 	Gun = {
 		Label = "GUN",
+		Line = "Long range · locks up close",
 		Key = Enum.KeyCode.X,
 		KeyText = "X",
 		Color = Color3.fromHex("#FF4F6D"),
@@ -17,11 +18,13 @@ Config.Modes = {
 		Icon = "rbxassetid://124779627573520", -- Icon_Gun.png
 		Damage = 24,
 		HeadshotMultiplier = 1.6,
-		Range = 220,
+		Range = 120,
 		Cooldown = 0.32,
-		SpreadDegrees = 1.2,
+		SpreadDegrees = 2.3, -- was 2, first 1.2: standing still, a body-aimed shot stays on target to about 50 studs
+		-- damage by distance: full up to Start (studs), then falls evenly to Min (share of the damage) at End. nil = no drop-off
+		Falloff = { Start = 40, End = 120, Min = 0.5 },
 		ClipSize = 6,
-		ReloadTime = 1.6,
+		ReloadTime = 2.0, -- 25% slower than the original 1.6 (the client stretches the animation to fit)
 	},
 	Knife = {
 		Label = "KNIFE",
@@ -30,12 +33,17 @@ Config.Modes = {
 		Color = Color3.fromHex("#2FE6FF"),
 		Color2 = Color3.fromHex("#6C5CFF"),
 		Icon = "rbxassetid://82646157425071", -- Icon_Knife.png
-		Damage = 20,
+		Line = "Fast · bleeds · deadly from behind", -- under the name in the arms list
+		Damage = 16, -- was 20: the blade is weak from the front
 		BackstabMultiplier = 2,
-		Range = 6.5,
+		Range = 8, -- was 6.5: outreaches the knuckles
 		ArcDegrees = 110,
 		Cooldown = 0.42,
 		Lunge = 18, -- forward velocity burst on each slash
+		-- "hit and leave" (2026-12-13). Set any of these to nil to switch that part off.
+		Bleed = { Damage = 12, Time = 3, Tick = 0.5 }, -- a backstab keeps hurting; doesn't stack, a new one restarts it
+		RiposteTime = 1.5, -- s after a weave that slipped a hit: the next slash counts as a backstab and goes through a block
+		KillRush = { Speed = 6, Time = 3 }, -- extra speed after a blade kill
 	},
 	Knuckles = {
 		Label = "KNUCKLES",
@@ -44,16 +52,24 @@ Config.Modes = {
 		Color = Color3.fromHex("#FFC21A"),
 		Color2 = Color3.fromHex("#FF6B00"),
 		Icon = "rbxassetid://113206407880464", -- Icon_Knuckles.png
+		Line = "Tough · blocks · throws into walls",
 		Damage = 13,
 		FinisherDamage = 26, -- every 3rd punch in a combo
-		Range = 6.5, -- was 5: punches connect from a step further out
+		Range = 5.5, -- was 6.5: shorter than the blade, but punches 1 and 2 no longer push the rival out of reach
 		ArcDegrees = 96,
 		Lunge = 11, -- forward step on each punch (smaller than the knife's)
 		Cooldown = 0.3,
 		ComboWindow = 0.9,
-		Knockback = 22, -- small push so the 3-hit combo can chain
-		FinisherKnockback = 30,
+		-- "stay and break" (2026-12-13). Set WallSlam / Toughness / KillHeal to nil to switch that part off.
+		Knockback = 0, -- was 22. 0 = the punch pins them for a moment instead of shoving them away
+		HoldTime = 0.35, -- s they're slowed by a normal punch (they can still hit, weave, block or dash)
+		BlockPush = 8, -- shove on a punch that was blocked
+		FinisherKnockback = 55, -- was 30: only the 3rd punch throws
+		FinisherRecovery = 0.6, -- s before the next punch after a 3rd one, so a slam isn't a free kill
 		StunTime = 0.45,
+		WallSlam = { Reach = 9, Stun = 1 }, -- 3rd punch into a wall this close (studs): stunned this long (s)
+		Toughness = 0.8, -- damage taken while the knuckles are in hand
+		KillHeal = 2, -- health siphoned by a knuckle kill, times Config.Lifesteal
 	},
 }
 
@@ -163,11 +179,11 @@ Config.Shop = {
 		{ Id = "trail_phantom", Category = "Trails", Name = "Phantom", Price = 0, Level = 1, Rarity = "Legendary", CrateOnly = true,
 			Trail = { "#FFFFFF", "#9AA4B8", "#1A1C22" } },
 		-- crates: paid with coins, roll one item from Pool (weights are the shown % odds and add up to 100).
-		-- A duplicate pays back Refund coins. Coins can be bought with Robux, so crates follow the paid-random-item rules:
+		-- A duplicate pays back part of the price by its rarity (Config.CrateRefund). Coins can be bought with Robux, so crates follow the paid-random-item rules:
 		-- odds are shown before opening and players whose policy restricts paid random items can't open them.
-		{ Id = "crate_gunsmith", Category = "Crates", Name = "Gunsmith's Crate", Price = 300, Level = 1, Rarity = "Rare", Refund = 120,
+		{ Id = "crate_gunsmith", Category = "Crates", Name = "Gunsmith's Crate", Price = 300, Level = 1, Rarity = "Rare",
 			Pool = { { "gunmetal", 32 }, { "royal", 22 }, { "frost", 18 }, { "obsidian", 14 }, { "cyber", 8 }, { "inferno", 4 }, { "bloodmoon", 2 } } },
-		{ Id = "crate_smoke", Category = "Crates", Name = "Smoke Crate", Price = 200, Level = 1, Rarity = "Rare", Refund = 80,
+		{ Id = "crate_smoke", Category = "Crates", Name = "Smoke Crate", Price = 200, Level = 1, Rarity = "Rare",
 			Pool = { { "trail_ember", 34 }, { "trail_toxic", 26 }, { "trail_aurora", 16 }, { "trail_void", 14 }, { "trail_prism", 7 }, { "trail_phantom", 3 } } },
 		-- coin packs for Robux: ProductId = the developer product's id (0 = not created yet). Products belong to one universe:
 		-- these are the RELEASE universe's (10784513232); Untitled Experience has its own 37428666xx ids.
@@ -178,6 +194,19 @@ Config.Shop = {
 	},
 	Defaults = { Skins = "classic", Trails = "trail_ion" },
 }
+-- a duplicate from a crate pays back this share of the crate's price, by the rarity of what came out (rounded to 10)
+Config.DuplicateRefund = { Common = 0.4, Rare = 0.7, Epic = 1, Legendary = 1.5 }
+function Config.CrateRefund(crate: any, wonId: string): number
+	local won = Config.ShopItem(wonId)
+	local share = (won and Config.DuplicateRefund[won.Rarity]) or Config.DuplicateRefund.Common
+	return math.floor(crate.Price * share / 10 + 0.5) * 10
+end
+-- the least a duplicate from this crate can pay back
+function Config.CrateMinRefund(crate: any): number
+	local least = math.huge
+	for _, e in ipairs(crate.Pool or {}) do least = math.min(least, Config.CrateRefund(crate, e[1])) end
+	return least == math.huge and 0 or least
+end
 function Config.ShopItem(id: string?)
 	for _, it in ipairs(Config.Shop.Items) do
 		if it.Id == id then return it end
@@ -236,7 +265,6 @@ Config.Sounds = {
 	Finisher = "rbxassetid://80082905136506", -- heavy takedown hit (crits / finisher)
 	Hit = "rbxassetid://138382448405483", -- bullet / blade impact
 	Dash = "rbxassetid://101252896391536", -- wind gust
-	Slide = "rbxassetid://9119196598", -- scrape (pitched down)
 	Vault = "rbxassetid://134677020800886", -- short swoosh
 	Unfold = "rbxassetid://9116320625",
 }
@@ -249,11 +277,11 @@ Config.CloseQuarters = { Range = 14, Haste = 5 }
 Config.Lifesteal = { OnKill = 18, BossKill = 45 }
 
 -- missions: three active at a time; finishing one pays out and draws a new one. Ev = the tracked event; optional
--- filters: Kind (enemy type), Mode (weapon), Slide (kill while sliding), MinDist (studs), Hotspot (zone name).
+-- filters: Kind (enemy type), Mode (weapon), MinDist (studs), Map (Apache.Maps Id: only counts while that map is up).
 -- Streak = progress is the current kill streak (resets on death).
 Config.Missions = {
 	Slots = 3,
-	-- duel missions (Le Bief). Kind "Player" = a kill on another player; Hotspot = where the rival fell (ApacheServer zoneAt)
+	-- duel missions. Kind "Player" = a kill on another player
 	Pool = {
 		{ Id = "duel_win5", Text = "Defeat 5 rivals", Ev = "Kill", Kind = "Player", Goal = 5, Coins = 90, XP = 140 },
 		{ Id = "duel_win12", Text = "Defeat 12 rivals", Ev = "Kill", Kind = "Player", Goal = 12, Coins = 180, XP = 280 },
@@ -262,21 +290,18 @@ Config.Missions = {
 		{ Id = "duel_knuck3", Text = "Get 3 knuckle kills", Ev = "Kill", Kind = "Player", Mode = "Knuckles", Goal = 3, Coins = 100, XP = 150 },
 		{ Id = "duel_head3", Text = "Get 3 headshot kills", Ev = "Kill", Kind = "Player", Headshot = true, Goal = 3, Coins = 120, XP = 180 },
 		{ Id = "duel_long2", Text = "Get 2 revolver kills from 40+ studs", Ev = "Kill", Kind = "Player", Mode = "Gun", MinDist = 40, Goal = 2, Coins = 120, XP = 180 },
-		{ Id = "duel_slide2", Text = "Get 2 kills while sliding", Ev = "Kill", Kind = "Player", Slide = true, Goal = 2, Coins = 120, XP = 180 },
 		{ Id = "duel_streak3", Text = "Get 3 kills without dying", Ev = "Kill", Streak = true, Goal = 3, Coins = 130, XP = 200 },
 		{ Id = "duel_streak5", Text = "Get 5 kills without dying", Ev = "Kill", Streak = true, Goal = 5, Coins = 200, XP = 300 },
-		{ Id = "duel_alley3", Text = "Win 3 fights in the Gunsmiths' Alley", Ev = "Kill", Kind = "Player", Hotspot = "Gunsmiths' Alley", Goal = 3, Coins = 110, XP = 160 },
-		{ Id = "duel_market3", Text = "Win 3 fights in the Market", Ev = "Kill", Kind = "Player", Hotspot = "Market", Goal = 3, Coins = 110, XP = 160 },
-		{ Id = "duel_square3", Text = "Win 3 fights on the Square", Ev = "Kill", Kind = "Player", Hotspot = "Square", Goal = 3, Coins = 110, XP = 160 },
-		{ Id = "duel_indoor3", Text = "Win 3 fights indoors (gunsmith's or estaminet)", Ev = "Kill", Kind = "Player", Hotspot = "Indoors", Goal = 3, Coins = 110, XP = 160 },
-		{ Id = "duel_canal2", Text = "Get 2 kills in the canal", Ev = "Kill", Kind = "Player", Hotspot = "Canal", Goal = 2, Coins = 120, XP = 180 },
-		{ Id = "duel_perron2", Text = "Get 2 kills on the Perron island", Ev = "Kill", Kind = "Player", Hotspot = "Perron Island", Goal = 2, Coins = 120, XP = 180 },
+		{ Id = "map_bief5", Text = "Win 5 fights on Le Bief", Ev = "Kill", Kind = "Player", Map = "LiegeDuel", Goal = 5, Coins = 110, XP = 160 },
+		{ Id = "map_foundry5", Text = "Win 5 fights in The Foundry", Ev = "Kill", Kind = "Player", Map = "Foundry", Goal = 5, Coins = 110, XP = 160 },
+		{ Id = "map_bief_gun3", Text = "Get 3 revolver kills on Le Bief", Ev = "Kill", Kind = "Player", Mode = "Gun", Map = "LiegeDuel", Goal = 3, Coins = 120, XP = 180 },
+		{ Id = "map_foundry_melee3", Text = "Get 3 knife or knuckle kills in The Foundry", Ev = "Kill", Kind = "Player", Melee = true, Map = "Foundry", Goal = 3, Coins = 120, XP = 180 },
 		{ Id = "duel_parry6", Text = "Parry 6 attacks", Ev = "Parry", Goal = 6, Coins = 100, XP = 150 },
 		{ Id = "duel_dodge10", Text = "Weave past 10 hits with the knife", Ev = "Dodge", Goal = 10, Coins = 100, XP = 150 },
 		{ Id = "duel_block15", Text = "Block 15 hits with the knuckles", Ev = "Block", Goal = 15, Coins = 90, XP = 130 },
 		{ Id = "duel_back3", Text = "Land 3 backstabs", Ev = "Backstab", Goal = 3, Coins = 110, XP = 160 },
 		{ Id = "duel_fin5", Text = "Land 5 knuckle finishers", Ev = "Finisher", Goal = 5, Coins = 100, XP = 150 },
-		{ Id = "duel_mom8", Text = "Hit 8 strikes straight out of a dash or slide", Ev = "Momentum", Goal = 8, Coins = 90, XP = 130 },
+		{ Id = "duel_mom8", Text = "Hit 8 strikes straight out of a dash", Ev = "Momentum", Goal = 8, Coins = 90, XP = 130 },
 		{ Id = "duel_dmg1000", Text = "Deal 1,000 damage", Ev = "Damage", Goal = 1000, Coins = 90, XP = 140 },
 	},
 }
@@ -290,7 +315,7 @@ Config.StatList = {
 	{ Key = "Kills", Label = "Kills" }, { Key = "Deaths", Label = "Deaths" }, { Key = "KD", Label = "K / D", Kind = "ratio", A = "Kills", B = "Deaths" },
 	{ Key = "BestStreak", Label = "Best streak" }, { Key = "Kills_Player", Label = "Rivals defeated" }, { Key = "Headshots", Label = "Headshot kills" },
 	{ Key = "GunKills", Label = "Revolver kills" }, { Key = "KnifeKills", Label = "Knife kills" }, { Key = "KnucklesKills", Label = "Knuckle kills" },
-	{ Key = "SlideKills", Label = "Kills while sliding" }, { Key = "LongestKill", Label = "Longest kill (studs)" },
+	{ Key = "LongestKill", Label = "Longest kill (studs)" },
 	{ Key = "ShotsFired", Label = "Shots fired" }, { Key = "ShotsHit", Label = "Shots hit" }, { Key = "Accuracy", Label = "Accuracy", Kind = "pct", A = "ShotsHit", B = "ShotsFired" },
 	{ Key = "Dodges", Label = "Hits weaved" }, { Key = "Parries", Label = "Parries" }, { Key = "Blocks", Label = "Hits blocked" },
 	{ Key = "Backstabs", Label = "Backstabs" }, { Key = "Finishers", Label = "Knuckle finishers" }, { Key = "Momentum", Label = "Momentum strikes" },
@@ -300,10 +325,10 @@ Config.StatList = {
 
 -- extra revolver spread (degrees) while moving in ways nobody could shoot straight through. The largest applies.
 Config.MoveSpread = {
-	Slide = 10, Dash = 11, Vault = 9, Dodge = 9, -- during and just after the move
+	Dash = 11, Vault = 9, Dodge = 9, -- during and just after the move
 	Air = 9, -- jumping / falling (off the ground: stairs and slopes don't count)
 	Sprint = 3.5,
-	Window = { Slide = 0.85, Dash = 0.4, Vault = 0.6 }, -- seconds after the move starts
+	Window = { Dash = 0.4, Vault = 0.6 }, -- seconds after the move starts
 }
 
 -- 2D arms-list icons (W:/Apache Revolver/icons). Empty = fall back to the 3D viewport render.
@@ -312,9 +337,12 @@ Config.ModeIcons = { Gun = "rbxassetid://96877776423512", Knife = "rbxassetid://
 Config.Defense = {
 	Key = Enum.KeyCode.F,
 	BlockMelee = 0.25, BlockGun = 0.6, BlockCost = 5.36, BlockSpeedMul = 0.55, ParryWindow = 0.22, ParryStun = 0.8,
+	BlockCooldown = 0.45, -- s after letting go before the guard can go up again (no tap-spamming parries)
+	BlockRegenMul = 0.35, -- stamina comes back this much slower while the guard is up
+	
 	DodgeTime = 0.32, DodgeSpeed = 52, DodgeCooldown = 0.75, DodgeCost = 9.18, DodgeRefund = 8,
 }
--- a melee strike thrown straight out of a dash or slide hits harder
+-- a melee strike thrown straight out of a dash hits harder
 Config.Momentum = { Window = 0.4, Mul = 1.3 }
 
 -- Apache gang enemies (spawned at the map's hotspot markers)
@@ -356,14 +384,27 @@ Config.ModEnemies = {
 	{ "Guard", "Always holds the block" }, { "Duelist", "Parries your melee hits" }, { "Weaver", "Weaves through hits with the knife" },
 }
 
--- movement system (ApacheMovement): E dash, LeftControl slide while running, Space vault over waist-high cover
+-- movement system (ApacheMovement): E dash, Space vault over waist-high cover
 Config.Movement = {
-	DashKey = Enum.KeyCode.E, SlideKey = Enum.KeyCode.LeftControl,
+	DashKey = Enum.KeyCode.E,
 	DashSpeed = 64, DashTime = 0.22, DashCooldown = 1.25, DashCost = 10.71,
-	-- slide: 0.6 s covers 80% of the old 0.75 s slide's distance (same speed curve, scaled in time)
-	SlideSpeed = 46, SlideTime = 0.6, SlideCooldown = 1.0, SlideCost = 7.65, SlideMinSpeed = 14,
 	VaultUp = 24, VaultForward = 26, VaultCost = 4.59, VaultMaxHeight = 4.6, VaultMinHeight = 1.4,
 }
+
+-- seconds until the next attack; last = the combo number of the swing just made (0 = none running)
+function Config.AttackCooldown(mode: string?, last: number?): number
+	local m = mode and (Config.Modes :: any)[mode]
+	if not m then return 0 end
+	if m.FinisherRecovery and last and last > 0 and last % 3 == 0 then return m.FinisherRecovery end
+	return m.Cooldown
+end
+
+-- share of the revolver's damage left at this distance (studs)
+function Config.GunFalloff(dist: number): number
+	local f = (Config.Modes.Gun :: any).Falloff
+	if not f then return 1 end
+	return 1 - (1 - f.Min) * math.clamp((dist - f.Start) / (f.End - f.Start), 0, 1)
+end
 
 function Config.Get(mode: string?)
 	return mode and Config.Modes[mode] or nil
@@ -376,10 +417,23 @@ end
 -- ring grip itself is fixed (KnuckleFold = 0 deg per unit); raise it to make the rings swing as well.
 Config.ClosedPose = { Blade = -178, Trigger = 80, Hammer = 0, Knuckles = 0, Cylinder = 0 }
 Config.KnuckleFold = 0
+-- The ring grip folds under the frame (over the folded blade) while the weapon is holstered; it snaps open in the hand.
+Config.RingFold = 112
+-- The weapon was modelled lying over: 27.8 deg about the barrel and nose-down 6.5 deg in the handle's space. Every hinge and
+-- the cylinder turn about the weapon's own axes, so parts fold flat against the frame and the cylinder spins true.
+-- TriggerPin = the trigger's screw, measured from its motor (which sits a little off it).
+Config.WeaponAxis = CFrame.Angles(0, 0, math.rad(27.8)) * CFrame.Angles(math.rad(-6.5), 0, 0)
+Config.TriggerPin = Vector3.new(-0.052, -0.0411, 0.0298)
+-- The knuckles hold: the weapon is folded shut with the frame and cylinder in the palm and the rings out over the knuckles
+-- (hammer by the thumb, barrel end by the little finger). This is the hand's place on the weapon, in the Handle's space.
+-- The Vector3 is the front of the fist: Y = how deep the frame sits in the hand (higher = weapon further out), Z = along the barrel.
+Config.KnuckleGrip = Config.WeaponAxis * CFrame.fromMatrix(Vector3.new(0, -0.08, 0.05), -Vector3.xAxis, Vector3.zAxis, Vector3.yAxis)
 function Config.PartTransform(name: string, deg: number): CFrame
-	if name == "Cylinder" then return CFrame.Angles(0, 0, math.rad(deg)) end
-	if name == "Knuckles" then return CFrame.Angles(math.rad(Config.KnuckleFold * deg), 0, 0) end
-	return CFrame.Angles(math.rad(deg), 0, 0)
+	if name == "Knuckles" then deg *= Config.KnuckleFold end
+	local turn = name == "Cylinder" and CFrame.Angles(0, 0, math.rad(deg)) or CFrame.Angles(math.rad(deg), 0, 0)
+	local t = Config.WeaponAxis * turn * Config.WeaponAxis:Inverse()
+	if name == "Trigger" then t = CFrame.new(Config.TriggerPin) * t * CFrame.new(-Config.TriggerPin) end
+	return t
 end
 
 -- skins on the PBR weapon: tint each mesh's SurfaceAppearance by its slot colour (Classic = untinted texture)
@@ -397,21 +451,28 @@ function Config.SkinPart(part: Instance, skin: any)
 end
 -- holster on the outside of the right thigh (R6 "Right Leg" / R15 "RightUpperLeg"): handle CFrame relative to the leg
 Config.Holster = {
-	R6 = { leg = "Right Leg", gun = CFrame.new(0.66, 0.42, -0.08) * CFrame.Angles(math.rad(-84), 0, 0),
+	-- (WeaponAxis:Inverse() stands the modelled lean upright, so the folded weapon lies flat along the thigh)
+	R6 = { leg = "Right Leg", gun = CFrame.new(0.68, 0.42, -0.08) * CFrame.Angles(math.rad(-84), 0, 0) * Config.WeaponAxis:Inverse(),
 		pouch = CFrame.new(0.66, -0.05, -0.12) * CFrame.Angles(math.rad(6), 0, 0), strapY = 0.05, belt = "Torso", beltY = -0.9 },
-	R15 = { leg = "RightUpperLeg", gun = CFrame.new(0.5, 0.05, -0.08) * CFrame.Angles(math.rad(-84), 0, 0),
+	R15 = { leg = "RightUpperLeg", gun = CFrame.new(0.52, 0.05, -0.08) * CFrame.Angles(math.rad(-84), 0, 0) * Config.WeaponAxis:Inverse(),
 		pouch = CFrame.new(0.5, -0.4, -0.12) * CFrame.Angles(math.rad(6), 0, 0), strapY = -0.25, belt = "LowerTorso", beltY = 0 },
 	DrawSwap = 0.2, -- s into a draw when the weapon leaves the holster
+	DrawAttackLock = 0.35, -- s after drawing from the holster before the first attack (the draw has played out)
+	SwapAttackLock = 0.2, -- the same after changing straight from one weapon to another
 	HolsterSwap = 0.3, -- s into holstering when it goes back in
 	HolsterTime = 0.42, -- server unequips the tool after this
 }
 
 -- every rebindable key: these are the defaults. Players rebind them in Settings (L); ReplicatedStorage.Apache.Keybinds
 -- rewrites this table on the client with the player's choices, so read Config.Keys.<Action> at the moment you need it.
+-- shift lock: one toggle (Config.Keys.ShiftLock) for unarmed, blade and knuckles, shown as a chip under stamina.
+-- GunForced = the drawn revolver is always locked, whatever the toggle says; set it to false to let the toggle rule it too.
+Config.ShiftLock = { Default = false, GunForced = true }
+
 Config.Keys = {
 	Gun = Enum.KeyCode.X, Knife = Enum.KeyCode.C, Knuckles = Enum.KeyCode.V,
 	Defend = Enum.KeyCode.F, Reload = Enum.KeyCode.R,
-	Dash = Enum.KeyCode.E, Slide = Enum.KeyCode.LeftControl, Sprint = Enum.KeyCode.LeftShift,
+	Dash = Enum.KeyCode.E, Sprint = Enum.KeyCode.LeftShift,
 	Shoulder = Enum.KeyCode.Q, ShiftLock = Enum.KeyCode.LeftAlt,
 	Armory = Enum.KeyCode.B, Map = Enum.KeyCode.M, Journal = Enum.KeyCode.J, Settings = Enum.KeyCode.L,
 }
@@ -419,8 +480,8 @@ Config.Keys = {
 Config.KeyActions = {
 	{ Id = "Gun", Label = "Draw revolver" }, { Id = "Knife", Label = "Draw blade" }, { Id = "Knuckles", Label = "Draw knuckles" },
 	{ Id = "Defend", Label = "Block / weave" }, { Id = "Reload", Label = "Reload" },
-	{ Id = "Dash", Label = "Dash" }, { Id = "Slide", Label = "Slide" }, { Id = "Sprint", Label = "Sprint" },
-	{ Id = "Shoulder", Label = "Swap shoulder" }, { Id = "ShiftLock", Label = "Shift lock" },
+	{ Id = "Dash", Label = "Dash" }, { Id = "Sprint", Label = "Sprint" },
+	{ Id = "Shoulder", Label = "Swap shoulder + hand" }, { Id = "ShiftLock", Label = "Shift lock" },
 	{ Id = "Armory", Label = "Armory" }, { Id = "Map", Label = "Map" }, { Id = "Journal", Label = "Journal" }, { Id = "Settings", Label = "Settings" },
 }
 

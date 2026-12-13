@@ -14,6 +14,7 @@ local CollectionService = game:GetService("CollectionService")
 local ambience = workspace:WaitForChild("LiegeAmbience")
 local Core = require(ambience:WaitForChild("AmbienceCore"))
 local liege = workspace:WaitForChild(workspace:GetAttribute("MapRoot") or "Liege", 30)
+local seen: { [Instance]: boolean } = {} -- maps already tagged (the rotation brings them back)
 
 -- per-house interior grade (warm forge, smoky tavern, cold lair ...)
 local ZONE_GRADES = {
@@ -37,7 +38,8 @@ end
 local function tagMap()
 	if not liege then return end
 	local lamps, windows, fires = 0, 0, 0
-	local pretagged = alreadyTagged()
+	local pretagged = seen[liege] or alreadyTagged()
+	seen[liege] = true
 	for _, l in ipairs(pretagged and {} or liege:GetDescendants()) do
 		if l:IsA("PointLight") and l.Parent and l.Parent:IsA("BasePart") then
 			local p, s = l.Parent :: BasePart, (l.Parent :: BasePart).Size
@@ -86,6 +88,11 @@ local function tagMap()
 	end
 end
 tagMap()
+-- map rotation: the interior zones follow the active map
+workspace:GetAttributeChangedSignal("MapRoot"):Connect(function()
+	liege = workspace:FindFirstChild(workspace:GetAttribute("MapRoot") or "Liege")
+	tagMap()
+end)
 
 local controller = Core.start(ambience)
 if not controller then return end

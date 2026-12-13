@@ -14,6 +14,8 @@ local Sprint: RemoteEvent = Remotes:WaitForChild("Sprint")
 local RunService = game:GetService("RunService")
 local ST = Config.Stamina
 local Economy = require(script.Parent:WaitForChild("ApacheEconomy"))
+local Maps = require(script.Parent:WaitForChild("ApacheMaps")) -- map rotation
+Maps.start()
 Players.RespawnTime = 6 -- room for the death screen
 
 -- server location for the stats line: the country only (e.g. "Poland"). Geolocates the machine the server
@@ -134,14 +136,15 @@ RunService.Heartbeat:Connect(function(dt)
 			setStamina(player, char, stamina - ST.SprintDrain * dt)
 			s.lastSpend = now
 		elseif now - s.lastSpend > ST.RegenDelay and stamina < (char:GetAttribute("MaxStamina") or ST.Max) then
-			setStamina(player, char, stamina + ST.Regen * dt)
+			setStamina(player, char, stamina + ST.Regen * dt * (char:GetAttribute("Blocking") and (Config.Defense.BlockRegenMul or 1) or 1))
 		end
 		if char:GetAttribute("Sprinting") ~= sprinting then char:SetAttribute("Sprinting", sprinting) end
 		local speed = sprinting and ST.SprintSpeed or ST.WalkSpeed
 		if s.exhausted then speed *= ST.ExhaustedSpeedMul end
 		if char:GetAttribute("CloseQuarters") then speed += Config.CloseQuarters.Haste end -- close-quarters haste
 		if char:GetAttribute("Blocking") then speed *= Config.Defense.BlockSpeedMul end
-		if (hum:GetAttribute("ApacheStunUntil") or 0) > now then speed *= 0.35 end
+		if ((s :: any).rushUntil or 0) > now then speed += Config.Modes.Knife.KillRush.Speed end -- after a blade kill
+		if math.max(hum:GetAttribute("ApacheStunUntil") or 0, hum:GetAttribute("ApacheHoldUntil") or 0) > now then speed *= 0.35 end
 		if math.abs(hum.WalkSpeed - speed) > 0.01 then hum.WalkSpeed = speed end
 	end
 end)
@@ -202,7 +205,8 @@ local function buildHolster(char: Model, tool: Tool?)
 				local rel = CFrame.identity
 				if root ~= handle then
 					local motor = handle:FindFirstChild(root.Name .. "Motor") :: Motor6D?
-					if motor then rel = motor.C0 * Config.PartTransform(root.Name, Config.ClosedPose[root.Name] or 0) * motor.C1:Inverse() end
+					local t = root.Name == "Knuckles" and Config.PartTransform("Rings", Config.RingFold) or Config.PartTransform(root.Name, Config.ClosedPose[root.Name] or 0)
+					if motor then rel = motor.C0 * t * motor.C1:Inverse() end
 				end
 				local c = mp:Clone()
 				for _, ch in ipairs(c:GetChildren()) do if not ch:IsA("SurfaceAppearance") then ch:Destroy() end end
@@ -230,13 +234,13 @@ local function buildHolster(char: Model, tool: Tool?)
 	model.Parent = char
 end
 
------------------------------------------------------------------- movement (dash / slide / vault): client moves, server charges stamina
+------------------------------------------------------------------ movement (dash / vault): client moves, server charges stamina
 local Move = Remotes:FindFirstChild("Move") or Instance.new("RemoteEvent")
 Move.Name = "Move"
 Move.Parent = Remotes
 local MV = Config.Movement
-local moveCosts = { Dash = MV.DashCost, Slide = MV.SlideCost, Vault = MV.VaultCost }
-local moveCooldowns = { Dash = MV.DashCooldown * 0.8, Slide = MV.SlideCooldown * 0.8, Vault = 0.3 }
+local moveCosts = { Dash = MV.DashCost, Vault = MV.VaultCost }
+local moveCooldowns = { Dash = MV.DashCooldown * 0.8, Vault = 0.3 }
 local lastMove: { [Player]: { [string]: number } } = {}
 Move.OnServerEvent:Connect(function(player, kind)
 	if typeof(kind) ~= "string" or not moveCosts[kind] then return end
@@ -280,12 +284,16 @@ local function applyMode(player: Player, mode: string?)
 	end
 
 	local prev = char:GetAttribute("ApacheMode")
+	if mode == "Knife" or mode == "Knuckles" then (s :: any).lastMelee = mode end -- what comes out when the revolver locks
 	if mode ~= "Gun" then cancelReload(player) end
 	char:SetAttribute("ApacheMode", mode)
 	-- drawing an empty revolver starts the reload straight away
 	if mode == "Gun" and prev ~= "Gun" and (tool:GetAttribute("Ammo") or 1) <= 0 then task.delay(0.45, doReload, player) end
 	setOutline(char, mode)
 	s.combo = 0
+	if mode and mode ~= prev then -- no attacking until the draw (or the change of weapon) has played out
+		(s :: any).attackLockUntil = os.clock() + (prev == nil and Config.Holster.DrawAttackLock or Config.Holster.SwapAttackLock) * 0.8
+	end
 	if mode ~= prev then
 		Fx:FireAllClients({ kind = "ModeChanged", char = char, mode = mode, prev = prev })
 	end
@@ -293,6 +301,7 @@ end
 
 SetMode.OnServerEvent:Connect(function(player, mode)
 	if mode ~= nil and (typeof(mode) ~= "string" or not Config.Modes[mode]) then return end
+	if player:GetAttribute("InMenu") then return end
 	local s = getState(player)
 	local now = os.clock()
 	if now - s.lastSwap < Config.SwapCooldown * 0.8 then return end
@@ -339,7 +348,9 @@ Defend.OnServerEvent:Connect(function(player, kind, held)
 	local now = os.clock()
 	if kind == "Block" then
 		local on = held == true and mode == "Knuckles"
+		if on and not d.blocking and now - (d.blockEnd or 0) < (DEF.BlockCooldown or 0) * 0.8 then return end -- too soon after the last guard
 		if on and not d.blocking then d.blockStart = now end
+		if not on and d.blocking then d.blockEnd = now end
 		d.blocking = on
 		char:SetAttribute("Blocking", on)
 	elseif kind == "Dodge" and mode == "Knife" then
@@ -372,9 +383,20 @@ local function zoneAt(p: Vector3): string?
 	return nil
 end
 
-local function damage(attacker: Player?, hum: Humanoid, amount: number, mode: string, pos: Vector3, crit: boolean, attackerChar: Model?): string
+local function damage(attacker: Player?, hum: Humanoid, amount: number, mode: string, pos: Vector3, crit: boolean, attackerChar: Model?, opts: { dot: boolean?, pierce: boolean? }?): string
+	-- opts: dot = a tick of bleeding (nothing stops it), pierce = goes through a block (a slash after a weave)
+	local dot, pierce = opts ~= nil and opts.dot == true, opts ~= nil and opts.pierce == true
 	if hum.Health <= 0 then return "dead" end
 	local tchar = hum.Parent :: Model
+	if workspace:GetAttribute("MapChanging") then return "immune" end -- between maps
+	do -- still on the title screen: can't be hurt, can't hurt anyone
+		local victim = Players:GetPlayerFromCharacter(tchar)
+		if (victim and victim:GetAttribute("InMenu")) or (attacker and attacker:GetAttribute("InMenu")) then return "immune" end
+		if victim and victim:GetAttribute("InTutorial") then -- practice: no other player can touch them, and it never knocks them out
+			if attacker then return "immune" end
+			amount = math.min(amount, math.max(math.floor(hum.Health) - 1, 0))
+		end
+	end
 	-- lobby: players can't hurt each other (workspace attribute NoPvP)
 	if attacker and workspace:GetAttribute("NoPvP") and Players:GetPlayerFromCharacter(tchar) then return "immune" end
 	-- team games: no friendly fire
@@ -428,7 +450,12 @@ local function damage(attacker: Player?, hum: Humanoid, amount: number, mode: st
 	local d = defense[tchar]
 	local now = os.clock()
 	local result = "hit"
-	if d then
+	do -- when each side was last in a fight (the journal's REPLAY TUTORIAL waits for it to be over)
+		local victim = Players:GetPlayerFromCharacter(tchar)
+		if attacker then (getState(attacker) :: any).foughtAt = now end
+		if victim then (getState(victim) :: any).foughtAt = now end
+	end
+	if d and not dot then
 		if d.dodgeUntil > now then
 			-- a dodge that actually slips a hit pays some of its stamina back (once per dodge)
 			local dp = Players:GetPlayerFromCharacter(tchar)
@@ -437,11 +464,19 @@ local function damage(attacker: Player?, hum: Humanoid, amount: number, mode: st
 				local maxSt = tchar:GetAttribute("MaxStamina") or ST.Max
 				setStamina(dp, tchar, math.min(maxSt, getStamina(tchar) + (DEF.DodgeRefund or 8)))
 			end
+			-- riposte: the slash right after a weave counts as a backstab
+			local window = Config.Modes.Knife.RiposteTime
+			if dp and window then
+				local untilT = now + window
+				;(getState(dp) :: any).riposteUntil = untilT
+				tchar:SetAttribute("Riposte", true)
+				task.delay(window, function() if tchar.Parent and (getState(dp) :: any).riposteUntil == untilT then tchar:SetAttribute("Riposte", nil) end end)
+			end
 			Economy.track(dp, "Dodge")
 			Fx:FireAllClients({ kind = "Defended", how = "Dodge", char = tchar, pos = pos })
 			return "dodged"
 		end
-		if d.blocking and attackerChar and tchar:GetAttribute("ApacheMode") == "Knuckles" then
+		if d.blocking and attackerChar and not pierce and tchar:GetAttribute("ApacheMode") == "Knuckles" then
 			local troot = tchar:FindFirstChild("HumanoidRootPart") :: BasePart?
 			local aroot = attackerChar:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if troot and aroot and troot.CFrame.LookVector:Dot((aroot.Position - troot.Position).Unit) > 0.15 then
@@ -456,6 +491,7 @@ local function damage(attacker: Player?, hum: Humanoid, amount: number, mode: st
 				local bp = Players:GetPlayerFromCharacter(tchar)
 				if bp and not spend(bp, tchar, DEF.BlockCost, true) then
 					d.blocking = false
+					d.blockEnd = now
 					tchar:SetAttribute("Blocking", false)
 					stunChar(tchar, 0.5)
 					Fx:FireAllClients({ kind = "Defended", how = "GuardBreak", char = tchar, pos = pos })
@@ -467,9 +503,13 @@ local function damage(attacker: Player?, hum: Humanoid, amount: number, mode: st
 			end
 		end
 	end
+	-- knuckles in hand: tougher
+	local tough = Config.Modes.Knuckles.Toughness
+	if tough and not dot and tchar:GetAttribute("ApacheMode") == "Knuckles" and amount > 0 then amount = math.max(1, math.floor(amount * tough + 0.5)) end
 	if attackerChar and attackerChar:FindFirstChild("HumanoidRootPart") then
 		tchar:SetAttribute("LastHitFrom", (attackerChar.HumanoidRootPart :: BasePart).Position)
 	end
+	tchar:SetAttribute("LastHitMode", mode)
 	-- tag the attacker before the damage lands, so HealthChanged listeners (NPC provocation) already see who it was
 	do
 		local pre = hum:FindFirstChild("creator") :: ObjectValue?
@@ -487,25 +527,23 @@ local function damage(attacker: Player?, hum: Humanoid, amount: number, mode: st
 	end
 	(tag :: ObjectValue).Value = attacker
 	Debris:AddItem(tag, 4)
-	Fx:FireAllClients({ kind = "Hit", pos = pos, amount = amount, mode = mode, crit = crit, target = tchar, attacker = attacker, blocked = result == "blocked",
+	Fx:FireAllClients({ kind = "Hit", pos = pos, amount = amount, mode = mode, crit = crit, target = tchar, attacker = attacker, blocked = result == "blocked", dot = dot or nil,
 		killed = hum.Health <= 0, from = attackerChar and attackerChar:FindFirstChild("HumanoidRootPart") and (attackerChar.HumanoidRootPart :: BasePart).Position or nil })
 	-- stats + missions
 	local killed = hum.Health <= 0
 	local victimPlayer = Players:GetPlayerFromCharacter(tchar)
 	if victimPlayer then Economy.track(victimPlayer, "DamageTaken", amount) end
 	if attacker then
-		Economy.track(attacker, "Damage", amount)
+		Economy.track(attacker, "Damage", amount, { dot = dot })
 		if mode == "Gun" then Economy.track(attacker, "ShotHit") end
 		if crit and mode == "Knife" then Economy.track(attacker, "Backstab") end
 		if crit and mode == "Knuckles" then Economy.track(attacker, "Finisher") end
 		if killed then
-			local lm = lastMove[attacker]
-			local sliding = lm ~= nil and lm.Slide ~= nil and now - lm.Slide < Config.MoveSpread.Window.Slide
 			local aroot = attacker.Character and attacker.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 			local troot = tchar:FindFirstChild("HumanoidRootPart") :: BasePart?
 			Economy.track(attacker, "Kill", 1, {
 				kind = tchar:GetAttribute("Kind") or (victimPlayer and "Player") or "Other",
-				mode = mode, slide = sliding, boss = tchar:GetAttribute("Boss") == true,
+				mode = mode, boss = tchar:GetAttribute("Boss") == true,
 				dist = (aroot and troot) and (aroot.Position - troot.Position).Magnitude or nil,
 				hotspot = tchar:GetAttribute("Hotspot") or (troot and zoneAt(troot.Position)) or nil,
 				headshot = mode == "Gun" and crit == true,
@@ -513,15 +551,78 @@ local function damage(attacker: Player?, hum: Humanoid, amount: number, mode: st
 		end
 	end
 	-- lifesteal: every kill siphons a little health back
-	if hum.Health <= 0 and attacker and attacker.Character then
+	if hum.Health <= 0 and attacker and attacker.Character and not attacker:GetAttribute("InTutorial") then
 		local ah = attacker.Character:FindFirstChildOfClass("Humanoid")
 		if ah and ah.Health > 0 then
 			local heal = tchar:GetAttribute("Boss") and Config.Lifesteal.BossKill or Config.Lifesteal.OnKill
+			if mode == "Knuckles" then heal *= Config.Modes.Knuckles.KillHeal or 1 end -- stay in the fight
+			local rush = mode == "Knife" and Config.Modes.Knife.KillRush or nil
+			if rush then -- get away, or reach the next one
+				local ac = attacker.Character :: Model
+				local untilT = os.clock() + rush.Time
+				;(getState(attacker) :: any).rushUntil = untilT
+				ac:SetAttribute("Rush", true)
+				task.delay(rush.Time, function() if ac.Parent and (getState(attacker) :: any).rushUntil == untilT then ac:SetAttribute("Rush", nil) end end)
+				Fx:FireClient(attacker, { kind = "BladeRush" })
+			end
 			ah.Health = math.min(ah.MaxHealth, ah.Health + heal)
 			Fx:FireAllClients({ kind = "Lifesteal", char = attacker.Character, from = tchar, amount = heal })
 		end
 	end
 	return result
+end
+
+-- a backstab keeps hurting for a while. One at a time per victim: a new one starts the clock again.
+local bleeding: { [Humanoid]: any } = setmetatable({}, { __mode = "k" }) :: any
+local function bleed(attacker: Player, hum: Humanoid, tchar: Model)
+	local B = Config.Modes.Knife.Bleed
+	if not B or hum.Health <= 0 then return end
+	local token = {}
+	bleeding[hum] = token
+	tchar:SetAttribute("Bleeding", true) -- clients draw the drops (ApacheMeleeFx)
+	task.spawn(function()
+		local ticks = math.max(math.floor(B.Time / B.Tick + 0.5), 1)
+		for _ = 1, ticks do
+			task.wait(B.Tick)
+			local root = tchar:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if bleeding[hum] ~= token or not tchar.Parent or not root or hum.Health <= 0 then break end
+			damage(attacker.Parent and attacker or nil, hum, B.Damage / ticks, "Knife", root.Position, false, nil, { dot = true })
+		end
+		if bleeding[hum] == token then
+			bleeding[hum] = nil
+			if tchar.Parent then tchar:SetAttribute("Bleeding", nil) end
+		end
+	end)
+end
+
+-- 3rd punch: if the throw carries them into a wall close behind, they hit it and are stunned
+local slamParams = RaycastParams.new()
+slamParams.FilterType = Enum.RaycastFilterType.Exclude
+slamParams.RespectCanCollide = true
+local function wallSlam(player: Player, hum: Humanoid, model: Model, root: BasePart, dir: Vector3)
+	local W = Config.Modes.Knuckles.WallSlam
+	local flat = Vector3.new(dir.X, 0, dir.Z)
+	if not W or flat.Magnitude < 0.05 then return end
+	local skip: { Instance } = { model }
+	for _, p in ipairs(Players:GetPlayers()) do if p.Character then table.insert(skip, p.Character) end end
+	slamParams.FilterDescendantsInstances = skip
+	local hit = workspace:Raycast(root.Position, flat.Unit * W.Reach, slamParams)
+	if not hit or math.abs(hit.Normal.Y) > 0.5 then return end
+	-- a lamp post or a stall's leg isn't a wall: it has to be there on one side of them too
+	local side = Vector3.new(-flat.Z, 0, flat.X).Unit * 1.1
+	if not (workspace:Raycast(root.Position + side, flat.Unit * (W.Reach + 1), slamParams) or workspace:Raycast(root.Position - side, flat.Unit * (W.Reach + 1), slamParams)) then return end
+	task.spawn(function()
+		local t0 = os.clock()
+		while os.clock() - t0 < 0.5 do
+			if hum.Health <= 0 or not root.Parent then return end
+			if (root.Position - hit.Position):Dot(hit.Normal) < 2.2 then
+				stunChar(model, W.Stun)
+				Fx:FireAllClients({ kind = "WallSlam", char = model, attacker = player, pos = hit.Position, normal = hit.Normal })
+				return
+			end
+			task.wait(0.03)
+		end
+	end)
 end
 
 local function knockback(targetChar: Model, dir: Vector3, power: number, stun: number?)
@@ -588,7 +689,8 @@ local function ragdoll(char: Model)
 	if torso and typeof(from) == "Vector3" then
 		local dir = torso.Position - from
 		dir = Vector3.new(dir.X, 0, dir.Z)
-		if dir.Magnitude > 0.1 then torso:ApplyImpulse((dir.Unit * 22 + Vector3.new(0, 12, 0)) * torso.AssemblyMass) end
+		local k = char:GetAttribute("LastHitMode") == "Knuckles" and 2.2 or 1 -- a knuckle kill sends them flying
+		if dir.Magnitude > 0.1 then torso:ApplyImpulse((dir.Unit * 22 * k + Vector3.new(0, 12 * k, 0)) * torso.AssemblyMass) end
 	end
 end
 
@@ -686,12 +788,12 @@ local function fireGun(player: Player, char: Model, tool: Tool, aim: Vector3?)
 	local dir = (target - head.Position)
 	if dir.Magnitude < 0.1 then dir = head.CFrame.LookVector end
 	dir = dir.Unit
-	-- unsteady: sliding, dashing, vaulting, weaving, airborne or sprinting throws the shot off
+	-- unsteady: dashing, vaulting, weaving, airborne or sprinting throws the shot off
 	local MS = Config.MoveSpread
 	local extra = 0
 	local lm = lastMove[player] or {}
 	local now = os.clock()
-	for _, k in ipairs({ "Slide", "Dash", "Vault" }) do
+	for _, k in ipairs({ "Dash", "Vault" }) do
 		if now - (lm[k] or -10) < MS.Window[k] then extra = math.max(extra, MS[k]) end
 	end
 	if char:GetAttribute("Dodging") then extra = math.max(extra, MS.Dodge) end
@@ -719,7 +821,7 @@ local function fireGun(player: Player, char: Model, tool: Tool, aim: Vector3?)
 		if hitHum and workspace:GetAttribute("NoPvP") and Players:GetPlayerFromCharacter(hitHum.Parent) then hitHum = nil end
 		if hitHum then
 			local headshot = result.Instance.Name == "Head"
-			damage(player, hitHum, math.floor(cfg.Damage * (headshot and cfg.HeadshotMultiplier or 1)), "Gun", hitPos, headshot, char)
+			damage(player, hitHum, math.floor(cfg.Damage * (headshot and cfg.HeadshotMultiplier or 1) * Config.GunFalloff((hitPos - head.Position).Magnitude)), "Gun", hitPos, headshot, char)
 		end
 	end
 	Fx:FireAllClients({
@@ -756,16 +858,23 @@ local function swingMelee(player: Player, char: Model, mode: string, mul: number
 	local hitPos = first.root.Position + Vector3.new(0, 0.6, 0)
 	if mode == "Knife" then
 		-- backstab: attacker is behind the target (both facing roughly the same way)
-		local back = first.root.CFrame.LookVector:Dot(root.CFrame.LookVector) > 0.55
-		damage(player, first.hum, math.floor(cfg.Damage * (back and cfg.BackstabMultiplier or 1) * mul), "Knife", hitPos, back, char)
+		-- (or right after a weave: a riposte)
+		local st = s :: any
+		local riposte = st.riposteUntil ~= nil and now < st.riposteUntil
+		if riposte then st.riposteUntil = nil; char:SetAttribute("Riposte", nil) end
+		local back = riposte or first.root.CFrame.LookVector:Dot(root.CFrame.LookVector) > 0.55
+		local res = damage(player, first.hum, math.floor(cfg.Damage * (back and cfg.BackstabMultiplier or 1) * mul), "Knife", hitPos, back, char, { pierce = riposte })
+		if back and res == "hit" then bleed(player, first.hum, first.model) end
 	else
 		local finisher = combo % 3 == 0
 		local res = damage(player, first.hum, math.floor((finisher and cfg.FinisherDamage or cfg.Damage) * mul), "Knuckles", hitPos, finisher, char)
-		-- every punch pushes; the combo finisher pushes a little harder and staggers
+		-- punches 1 and 2 hold them there, the 3rd throws them (and into a wall, stuns them)
 		if res == "hit" then
-			knockback(first.model, first.root.Position - root.Position, (finisher and cfg.FinisherKnockback or cfg.Knockback) * (mul > 1 and 1.2 or 1), finisher and cfg.StunTime or 0.12)
+			local dir = first.root.Position - root.Position
+			knockback(first.model, dir, (finisher and cfg.FinisherKnockback or cfg.Knockback) * (mul > 1 and 1.2 or 1), finisher and cfg.StunTime or 0.12)
+			if finisher then wallSlam(player, first.hum, first.model, first.root, dir) else first.hum:SetAttribute("ApacheHoldUntil", now + (cfg.HoldTime or 0)) end
 		elseif res == "blocked" then
-			knockback(first.model, first.root.Position - root.Position, cfg.Knockback * 0.35, 0)
+			knockback(first.model, first.root.Position - root.Position, cfg.BlockPush or 8, 0)
 		end
 	end
 end
@@ -778,11 +887,12 @@ Attack.OnServerEvent:Connect(function(player, aim)
 	local tool = getTool(player)
 	if not cfg or not tool or tool.Parent ~= char then return end
 	if mode == "Gun" and char:GetAttribute("CloseQuarters") then return end -- blades only up close
+	if os.clock() < ((getState(player) :: any).attackLockUntil or 0) then return end -- still drawing
 	local hum0 = char:FindFirstChildOfClass("Humanoid") :: Humanoid
 	if (hum0:GetAttribute("ApacheStunUntil") or 0) > os.clock() or char:GetAttribute("Blocking") then return end
 	local s = getState(player)
 	local now = os.clock()
-	if now - s.lastAttack < cfg.Cooldown * 0.85 then return end -- small tolerance for latency jitter
+	if now - s.lastAttack < Config.AttackCooldown(mode, s.combo) * 0.85 then return end -- small tolerance for latency jitter
 	-- stamina: knife and knuckles cost the most; shots only cost when a round actually fires
 	local combo = (now - s.lastComboTime > (cfg.ComboWindow or 1)) and 1 or s.combo + 1
 	local willFire = mode ~= "Gun" or (not s.reloading and (tool:GetAttribute("Ammo") or 0) > 0)
@@ -791,9 +901,9 @@ Attack.OnServerEvent:Connect(function(player, aim)
 	if mode == "Gun" then
 		fireGun(player, char, tool, aim)
 	else
-		-- momentum: a strike straight out of a dash or slide hits harder
+		-- momentum: a strike straight out of a dash hits harder
 		local lm = lastMove[player]
-		local recent = lm and math.max(lm.Dash or 0, lm.Slide or 0) or 0
+		local recent = lm and lm.Dash or 0
 		local mul = (now - recent <= Config.Momentum.Window) and Config.Momentum.Mul or 1
 		if mul > 1 then Fx:FireClient(player, { kind = "Momentum" }); Economy.track(player, "Momentum") end
 		swingMelee(player, char, mode, mul)
@@ -808,7 +918,7 @@ CollectionService:GetInstanceAddedSignal("CQBZone"):Connect(function() cqZones =
 CollectionService:GetInstanceRemovedSignal("CQBZone"):Connect(function() cqZones = CollectionService:GetTagged("CQBZone") end)
 local function zoneAt(pos: Vector3): string?
 	for _, z in ipairs(cqZones) do
-		if z:IsA("BasePart") and z.Parent then
+		if z:IsA("BasePart") and z:IsDescendantOf(workspace) then -- maps waiting in ServerStorage keep their tags
 			local p = z.CFrame:PointToObjectSpace(pos)
 			local h = z.Size / 2
 			if math.abs(p.X) <= h.X and math.abs(p.Z) <= h.Z and p.Y <= h.Y + 4 and p.Y >= -h.Y - 2 then return z:GetAttribute("ZoneName") end
@@ -825,7 +935,7 @@ RunService.Heartbeat:Connect(function(dt)
 	local list = {}
 	for _, p in ipairs(Players:GetPlayers()) do
 		local c = p.Character
-		if aliveHumanoid(c) and c:FindFirstChild("HumanoidRootPart") then table.insert(list, { char = c, player = p }) end
+		if aliveHumanoid(c) and c:FindFirstChild("HumanoidRootPart") and not p:GetAttribute("InMenu") then table.insert(list, { char = c, player = p }) end
 	end
 	for _, n in ipairs(CollectionService:GetTagged("ApacheNPC")) do
 		if aliveHumanoid(n) and n:FindFirstChild("HumanoidRootPart") then table.insert(list, { char = n }) end
@@ -845,8 +955,8 @@ RunService.Heartbeat:Connect(function(dt)
 		local on = reason ~= nil
 		if a.char:GetAttribute("CloseQuarters") ~= on then a.char:SetAttribute("CloseQuarters", on) end
 		if a.char:GetAttribute("CQReason") ~= reason then a.char:SetAttribute("CQReason", reason) end
-		-- a revolver drawn when the fighting closes in is swapped for the blade
-		if on and a.player and a.char:GetAttribute("ApacheMode") == "Gun" then applyMode(a.player, "Knife") end
+		-- a revolver drawn when the fighting closes in is swapped for the blade or the knuckles: whichever you used last
+		if on and a.player and a.char:GetAttribute("ApacheMode") == "Gun" then applyMode(a.player, (getState(a.player) :: any).lastMelee or "Knife") end
 	end
 end)
 
@@ -1128,7 +1238,7 @@ local function nearestPlayer(pos: Vector3, maxDist: number): (Model?, number)
 	for _, p in ipairs(Players:GetPlayers()) do
 		local c = p.Character
 		local r = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if r and aliveHumanoid(c) then
+		if r and aliveHumanoid(c) and not p:GetAttribute("InMenu") then
 			local d = (r.Position - pos).Magnitude
 			if d < bd then best, bd = c, d end
 		end
@@ -1171,7 +1281,7 @@ local function npcShoot(npc: Model, b, target: Model)
 	local hitPos = res and res.Position or (head.Position + dir * Config.Modes.Gun.Range)
 	local hitHum = res and aliveHumanoid(res.Instance:FindFirstAncestorOfClass("Model"))
 	if hitHum and Players:GetPlayerFromCharacter(hitHum.Parent) then
-		damage(nil, hitHum, b.def.GunDamage or 12, "Gun", hitPos, false, npc)
+		damage(nil, hitHum, math.floor((b.def.GunDamage or 12) * Config.GunFalloff((hitPos - head.Position).Magnitude)), "Gun", hitPos, false, npc)
 	else
 		hitHum = nil
 	end
@@ -1203,7 +1313,7 @@ local function npcSwing(npc: Model, b, mode: string)
 					if res == "hit" then
 						knockback(t.model, t.root.Position - b.root.Position, (fin and cfg.FinisherKnockback or cfg.Knockback) * 0.85, fin and 0.5 or 0.1)
 					elseif res == "blocked" then
-						knockback(t.model, t.root.Position - b.root.Position, cfg.Knockback * 0.3, 0)
+						knockback(t.model, t.root.Position - b.root.Position, (cfg.BlockPush or 8) * 0.85, 0)
 					end
 				else
 					damage(nil, t.hum, math.floor(cfg.Damage * b.def.DamageMul), mode, hitPos, false, npc)
@@ -1280,6 +1390,7 @@ local function think(npc: Model, b, now: number)
 	local v = root.AssemblyLinearVelocity
 	local sp = Vector3.new(v.X, 0, v.Z).Magnitude
 	if b.walk then b.walk:AdjustWeight(math.clamp(sp / 6, 0.01, 1), 0.15); b.walk:AdjustSpeed(math.max(sp / 14, 0.4)) end
+	if npc:GetAttribute("Drill") then return end -- the tutorial's sparring partner: ApacheTutorial moves him
 	-- staggered (parried / guard broken)
 	if (hum:GetAttribute("ApacheStunUntil") or 0) > now then hum:MoveTo(root.Position) return end
 	-- the Guard never swings: guard up, facing the nearest fighter, shuffling in at blocking speed.
@@ -1405,6 +1516,7 @@ local function think(npc: Model, b, now: number)
 	local fleeing = Vector3.new(tv.X, 0, tv.Z):Dot(dirTo) > 6
 	local rage = def.Boss and hum.Health < hum.MaxHealth * 0.5
 	hum.WalkSpeed = def.Speed + ((fleeing and dist > 12) and 5 or 0) + (cq and Config.CloseQuarters.Haste or 0) + (rage and 4 or 0)
+	if (hum:GetAttribute("ApacheHoldUntil") or 0) > now then hum.WalkSpeed *= 0.35 end -- just punched
 	-- aim where the target is heading, fanned out per NPC so a group surrounds instead of queueing
 	local lead = math.clamp(dist / math.max(hum.WalkSpeed, 1), 0, 0.7)
 	local aimPt = troot.Position + Vector3.new(tv.X, 0, tv.Z) * lead
@@ -1493,6 +1605,19 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
+-- First-join tutorial: ApacheTutorial borrows the enemies and the maps from here
+local Tutorial = require(script.Parent:WaitForChild("ApacheTutorial"))
+Tutorial.init({
+	spawn = function(marker: BasePart, folder: Instance)
+		spawnEnemy(marker, folder)
+		local npc = markerLive[marker]
+		return npc, npc and brains[npc]
+	end,
+	drop = function(npc: Model, marker: BasePart) brains[npc], markerLive[marker] = nil, nil; npc:Destroy(); marker:Destroy() end,
+	foughtAt = function(p: Player): number return (getState(p) :: any).foughtAt or -math.huge end,
+	setMode = npcSetMode, swing = npcSwing, economy = Economy, maps = Maps,
+})
+
 -- Mod panel (Config.ModUserIds only): spawn any enemy kind or a training dummy in front of you, toggle passive
 -- enemies, clear what you spawned. The panel UI (ServerStorage.ApacheModPanel) is only ever given to those accounts,
 -- and every request is checked here again.
@@ -1538,8 +1663,17 @@ do
 		end
 		local dummies = {}
 		for _, d in ipairs(DUMMIES) do table.insert(dummies, { id = d[1], title = d[2] }) end
-		return { enemies = enemies, dummies = dummies, passive = passive }
+		return { enemies = enemies, dummies = dummies, passive = passive, maps = Maps.list() }
 	end
+	local function clear(): number
+		local n = 0
+		for _, c in ipairs(spawned:GetChildren()) do
+			if c ~= marks then n += 1; c:Destroy() end
+		end
+		marks:ClearAllChildren()
+		return n
+	end
+	Maps.onSwap = function() clear() end -- spawned enemies don't follow to the next map
 	;(remote :: RemoteFunction).OnServerInvoke = function(player: Player, action: any, arg: any)
 		if not isMod(player) then return false, "Not allowed" end
 		if action == "List" then return true, list() end
@@ -1599,12 +1733,17 @@ do
 			end
 			return true, passive and "Spawned enemies won't attack" or "Spawned enemies fight back"
 		elseif action == "Clear" then
-			local n = 0
-			for _, c in ipairs(spawned:GetChildren()) do
-				if c ~= marks then n += 1; c:Destroy() end
+			return true, ("Cleared %d"):format(clear())
+		elseif action == "Map" then
+			return Maps.change(arg)
+		elseif action == "Tutorial" then
+			-- "Start": play it now. "Reset": the title screen offers it again at your next join
+			if arg == "Start" then
+				if Tutorial.start(player) then return true, "Starting the tutorial" end
+				return false, "Can't start the tutorial now"
 			end
-			marks:ClearAllChildren()
-			return true, ("Cleared %d"):format(n)
+			Economy.setTutorialDone(player, false)
+			return true, "You'll see TUTORIAL at your next join"
 		end
 		return false, "Bad action"
 	end
@@ -1617,6 +1756,32 @@ do
 	end
 	Players.PlayerAdded:Connect(give)
 	for _, p in ipairs(Players:GetPlayers()) do task.spawn(give, p) end
+end
+
+------------------------------------------------------------------ title screen (ReplicatedFirst.ApacheIntro)
+-- Everyone joins "InMenu": out of the fight until they press PLAY, which fires the EnterGame remote.
+do
+	local EnterGame = Remotes:WaitForChild("EnterGame") :: RemoteEvent
+	local function join(p: Player) if p:GetAttribute("InMenu") == nil then p:SetAttribute("InMenu", true) end end
+	Players.PlayerAdded:Connect(join)
+	for _, p in ipairs(Players:GetPlayers()) do join(p) end
+	-- choice: "Tutorial" (new players' big button), "Skip" (beside it) or nothing (PLAY)
+	EnterGame.OnServerEvent:Connect(function(p, choice)
+		if not p:GetAttribute("InMenu") then return end
+		if p:GetAttribute("NewPlayer") then
+			if choice == "Tutorial" then Tutorial.start(p) elseif choice == "Skip" then Economy.setTutorialDone(p, true) end
+		end
+		p:SetAttribute("InMenu", false)
+	end)
+end
+
+------------------------------------------------------------------ weapon hand
+-- a player swapped shoulders: which hand holds the weapon is only a look (shots start at the head), other clients read it
+do
+	local GunHand = Remotes:WaitForChild("GunHand") :: RemoteEvent
+	GunHand.OnServerEvent:Connect(function(p, left)
+		if type(left) == "boolean" then p:SetAttribute("GunHand", left and -1 or 1) end
+	end)
 end
 
 ------------------------------------------------------------------ lifecycle

@@ -2,7 +2,7 @@
 return {
 	title = "Le Bief  ·  Duel",
 	size = 260,
-	legend = { { "team", "RED SIDE", "#8A3A34" }, { "team", "BLUE SIDE", "#3A4E8A" }, { "landmark", "WALK-THROUGH BUILDING" }, { "water", "CANAL (WADE OR CROSS)" } },
+	legend = { { "team", "RED SIDE", "#8A3A34" }, { "team", "BLUE SIDE", "#3A4E8A" }, { "landmark", "WALK-THROUGH BUILDING" }, { "water", "CANAL (SOLID, WALK ON IT)" } },
 	rects = {
 		{ "team", 0, -62.5, 250, 125, "Red side", "#5A2A26" },
 		{ "team", 0, 62.5, 250, 125, "Blue side", "#26345A" },

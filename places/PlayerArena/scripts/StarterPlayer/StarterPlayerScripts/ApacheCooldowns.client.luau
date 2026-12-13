@@ -1,7 +1,13 @@
 --!strict
--- Dash / slide cooldowns: two chips side by side right under the stamina bar (bottom-left, out of the line of sight). While a move recharges its chip fills crimson, shows the seconds left and has a red outline; when it's ready
--- again it pops and flashes. The chips follow the vitals block's position, scale and fade (ApacheUI.Vitals).
--- ApacheMovement writes the ready times as player attributes ApacheDashReady / ApacheSlideReady (os.clock()).
+-- Two chips side by side right under the stamina bar (bottom-left, out of the line of sight). They follow the vitals
+-- block's position, scale and fade (ApacheUI.Vitals).
+--  Dash: while it recharges the chip fills crimson, shows the seconds left and has a red outline; when it's ready again
+--  it pops and flashes. ApacheMovement writes the ready time as the player attribute ApacheDashReady (os.clock()).
+--  Block (only while the knuckles are in hand): the same cooldown look after the guard comes down
+--  (player attribute ApacheBlockReady, written by ApacheClient); lit brass while the guard is up.
+--  Shift lock: lit brass and ON while the lock applies (player attribute ApacheShiftLock, from ApacheMouseLock), dim and
+--  OFF otherwise. While the revolver holds the lock on, the keycap becomes a padlock and the chip reads LOCKED; pressing
+--  the key then rattles the padlock (ApacheLockDenied).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,9 +20,9 @@ local Config = require(Apache:WaitForChild("Config"))
 local Keys = require(Apache:WaitForChild("Keybinds"))
 local pg = player:WaitForChild("PlayerGui")
 
-local BG, BONE, DIM, CRIMSON = Color3.fromHex("#0B0B0D"), Color3.fromHex("#F0EBE1"), Color3.fromHex("#C4BEB2"), Color3.fromHex("#D21F3C")
+local BG, BONE, DIM, CRIMSON, BRASS = Color3.fromHex("#0B0B0D"), Color3.fromHex("#F0EBE1"), Color3.fromHex("#C4BEB2"), Color3.fromHex("#D21F3C"), Color3.fromHex("#D9A441")
 local F_BOLD = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Bold)
-local W, H = 162, 36
+local DASH_W, LOCK_W, BLOCK_W, H = 146, 212, 150, 36
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "ApacheCooldowns"
@@ -28,7 +34,7 @@ local col = Instance.new("CanvasGroup")
 col.Name = "Column"
 col.BackgroundTransparency = 1
 col.AnchorPoint = Vector2.new(0, 0)
-col.Size = UDim2.fromOffset((W + 8) * 2 + 4, H + 8)
+col.Size = UDim2.fromOffset(DASH_W + LOCK_W + BLOCK_W + 8 * 3 + 8, H + 8)
 col.Parent = gui
 local scale = Instance.new("UIScale")
 scale.Parent = col
@@ -43,7 +49,8 @@ local function tween(o: Instance, t: number, props: { [string]: any }, style: En
 	TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
 end
 
-local function chip(order: number, action: string, label: string, cooldown: number, attr: string)
+-- the shared look: keycap, name, right-aligned value, fill and outline
+local function chip(order: number, action: string, label: string, W: number)
 	local holder = Instance.new("Frame") -- fixed slot; the chip inside can pop without shoving its neighbour
 	holder.Name = action
 	holder.LayoutOrder = order
@@ -123,6 +130,12 @@ local function chip(order: number, action: string, label: string, cooldown: numb
 	end
 	Keys.Changed:Connect(relabel)
 	relabel()
+	return { frame = f, fill = fill, stroke = stroke, name = name, key = key, value = secs, pop = pop, relabel = relabel }
+end
+
+local function cooldownChip(order: number, action: string, label: string, cooldown: number, attr: string)
+	local c = chip(order, action, label, DASH_W)
+	local fill, stroke, name, key, secs, pop = c.fill, c.stroke, c.name, c.key, c.value, c.pop
 	local wasCooling = false
 	return function()
 		local readyAt = player:GetAttribute(attr) :: number?
@@ -161,9 +174,89 @@ local function chip(order: number, action: string, label: string, cooldown: numb
 	end
 end
 
+local function lockChip(order: number)
+	local c = chip(order, "ShiftLock", "SHIFT LOCK", LOCK_W)
+	c.value.TextSize = 16
+	c.value.Size = UDim2.new(0, 80, 1, 0)
+	-- the padlock that stands in for the keycap: a brass tile with a dark body and shackle
+	local function frame(props: { [string]: any }, round: number): Frame
+		local o = Instance.new("Frame")
+		o.BorderSizePixel = 0
+		for k, v in pairs(props) do (o :: any)[k] = v end
+		Instance.new("UICorner", o).CornerRadius = UDim.new(0, round)
+		return o
+	end
+	local padlock = frame({ Name = "Padlock", BackgroundColor3 = BRASS, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 7, 0.5, 0),
+		Size = UDim2.fromOffset(26, 24), ZIndex = 3, Visible = false, Parent = c.frame }, 4)
+	local shackle = frame({ Name = "Shackle", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 5),
+		Size = UDim2.fromOffset(7, 10), ZIndex = 4, Parent = padlock }, 4)
+	local bow = Instance.new("UIStroke")
+	bow.Color, bow.Thickness = BG, 2
+	bow.Parent = shackle
+	frame({ Name = "Body", BackgroundColor3 = BG, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -4),
+		Size = UDim2.fromOffset(14, 10), ZIndex = 5, Parent = padlock }, 2)
+	player:GetAttributeChangedSignal("ApacheLockDenied"):Connect(function()
+		padlock.Rotation = 16
+		TweenService:Create(padlock, TweenInfo.new(0.45, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), { Rotation = 0 }):Play()
+	end)
+	local shownOn: boolean?, shownForced: boolean? = nil, nil
+	Keys.Changed:Connect(function() shownForced = nil end) -- a rebind re-lays the keycap and name: lay them out again
+	return function()
+		local char = player.Character
+		local on = player:GetAttribute("ApacheShiftLock") == true
+		local forced = on and Config.ShiftLock.GunForced and char ~= nil and char:GetAttribute("ApacheMode") == "Gun"
+		if forced ~= shownForced then
+			shownForced = forced
+			c.key.Visible = not forced
+			padlock.Visible = forced
+			c.value.Text = forced and "LOCKED" or on and "ON" or "OFF"
+			if forced then c.name.Position = UDim2.fromOffset(42, 0) else c.relabel() end
+		end
+		if on == shownOn then return end
+		local first = shownOn == nil
+		shownOn = on
+		c.value.Text = forced and "LOCKED" or on and "ON" or "OFF"
+		c.value.TextColor3 = on and BRASS or DIM
+		c.name.TextColor3 = on and BONE or DIM
+		c.fill.BackgroundColor3 = BRASS
+		c.stroke.Color = on and BRASS or BONE
+		tween(c.fill, 0.2, { BackgroundTransparency = on and 0.72 or 1 })
+		tween(c.stroke, 0.2, { Transparency = on and 0.1 or 0.7 })
+		if not first then
+			c.pop.Scale = on and 1.1 or 0.93
+			tween(c.pop, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
+		end
+	end
+end
+
+-- BLOCK: shown only with the knuckles in hand. Cooling down like DASH after the guard drops; brass while it's up.
+local function blockChip(order: number)
+	local cool = cooldownChip(order, "Defend", "BLOCK", Config.Defense.BlockCooldown, "ApacheBlockReady")
+	local holder = col:FindFirstChild("Defend") :: Frame
+	local chipF = holder:FindFirstChild("Chip") :: Frame
+	local stroke = chipF:FindFirstChildOfClass("UIStroke") :: UIStroke
+	local label = chipF:FindFirstChild("Label") :: TextLabel
+	local wasUp = false
+	return function()
+		local char = player.Character
+		local held = char ~= nil and char:GetAttribute("ApacheMode") == "Knuckles"
+		holder.Visible = held
+		if not held then return end
+		local up = char:GetAttribute("Blocking") == true
+		if up ~= wasUp then
+			wasUp = up
+			stroke.Color = up and BRASS or BONE
+			stroke.Transparency = up and 0.1 or 0.55
+			label.TextColor3 = up and BRASS or BONE
+		end
+		if not up then cool() end
+	end
+end
+
 local updaters = {
-	chip(1, "Dash", "DASH", Config.Movement.DashCooldown, "ApacheDashReady"),
-	chip(2, "Slide", "SLIDE", Config.Movement.SlideCooldown, "ApacheSlideReady"),
+	cooldownChip(1, "Dash", "DASH", Config.Movement.DashCooldown, "ApacheDashReady"),
+	lockChip(2),
+	blockChip(3),
 }
 
 -- sit right under the stamina bar, left edges lined up, same scale and fade as the vitals block

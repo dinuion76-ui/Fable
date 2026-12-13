@@ -10,9 +10,6 @@ local MAX_ON = 28 -- nearest lights kept enabled
 local PERIOD = 0.25
 
 local camera = workspace.CurrentCamera
-local liege = workspace:WaitForChild(workspace:GetAttribute("MapRoot") or "Liege", 30)
-if not liege then return end
-
 local lights: { [Light]: boolean } = {} -- light -> designer's original Enabled
 local function add(d: Instance)
 	if d:IsA("Light") and lights[d] == nil then
@@ -20,9 +17,21 @@ local function add(d: Instance)
 		d.Enabled = false
 	end
 end
-for _, d in ipairs(liege:GetDescendants()) do add(d) end
-liege.DescendantAdded:Connect(add) -- streaming brings parts in and out
-liege.DescendantRemoving:Connect(function(d) if d:IsA("Light") then lights[d] = nil end end)
+-- the active map (workspace.MapRoot); the rotation swaps it for another one
+local conns: { RBXScriptConnection } = {}
+local function watch()
+	local id = workspace:GetAttribute("MapRoot") or "Liege"
+	local map = workspace:WaitForChild(id, 30)
+	if not map or id ~= (workspace:GetAttribute("MapRoot") or "Liege") then return end
+	for _, c in ipairs(conns) do c:Disconnect() end
+	table.clear(conns)
+	table.clear(lights)
+	for _, d in ipairs(map:GetDescendants()) do add(d) end
+	table.insert(conns, map.DescendantAdded:Connect(add)) -- streaming brings parts in and out
+	table.insert(conns, map.DescendantRemoving:Connect(function(d) if d:IsA("Light") then lights[d] = nil end end))
+end
+workspace:GetAttributeChangedSignal("MapRoot"):Connect(watch)
+task.spawn(watch)
 
 -- street lamps follow the ambience (lit at dusk / night, out in daylight: workspace.LiegeAmbience.LampsOn)
 local ambience = workspace:FindFirstChild("LiegeAmbience")

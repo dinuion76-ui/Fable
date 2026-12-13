@@ -71,7 +71,6 @@ local function apply(over: { [string]: string })
 	end
 	;(Config.Defense :: any).Key = K.get("Defend")
 	;(Config.Movement :: any).DashKey = K.get("Dash")
-	;(Config.Movement :: any).SlideKey = K.get("Slide")
 	if (Config :: any).UI then (Config :: any).UI.ShopKey = K.get("Armory") end
 	changed:Fire()
 end

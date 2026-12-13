@@ -142,7 +142,10 @@ end
 task.spawn(function()
 	local StarterGui = game:GetService("StarterGui")
 	for _ = 1, 20 do
-		if pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false) end) then break end
+		if pcall(function()
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false) -- replaced by the Tab scoreboard (ApacheScoreboard)
+		end) then break end
 		task.wait(0.25)
 	end
 end)
@@ -168,11 +171,11 @@ for _, e in ipairs({ { UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0.24, 0), 90 }, { 
 end
 
 --------------------------------------------------------------------------- vitals (bottom-left)
-local vitalsC = cluster("Vitals", Vector2.new(0, 1), UDim2.new(0, 34, 1, -58), Vector2.new(-60, 0)) -- raised: the dash / slide chips (ApacheCooldowns) sit under stamina
+local vitalsC = cluster("Vitals", Vector2.new(0, 1), UDim2.new(0, 34, 1, -58), Vector2.new(-60, 0)) -- raised: the dash / shift lock chips (ApacheCooldowns) sit under stamina
 local vitalsBody = new("Frame", { Name = "Body", BackgroundTransparency = 1, Size = UDim2.fromOffset(390, 142), Parent = vitalsC })
 local function vitalRow(name: string, y: number, label: string, valueSize: number, w: number, h: number, color: Color3)
 	local row = new("Frame", { Name = name, BackgroundTransparency = 1, Position = UDim2.fromOffset(12, y), Size = UDim2.fromOffset(w, valueSize + h + 10), Parent = vitalsBody })
-	-- health / stamina always use the dash / slide chips' lettering (Merriweather Bold), whatever the Bold text setting
+	-- health / stamina always use the dash / shift lock chips' lettering (Merriweather Bold), whatever the Bold text setting
 	local chipFont = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Bold)
 	local value = text({ Name = "Value", Text = "100", TextSize = valueSize, FontFace = chipFont, Position = UDim2.fromOffset(0, 0), Parent = row })
 	local valueScale = new("UIScale", { Parent = value })
@@ -267,7 +270,11 @@ for i, name in ipairs(Config.Order) do
 		Position = UDim2.new(0, 40, 0.5, 0), ZIndex = 2, Parent = content })
 	Keys.Changed:Connect(function() key.Text = Keys.label(name) end)
 	local label = text({ Text = track(NAMES[name] or m.Label), TextSize = 22, TextColor3 = INK.dim, AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 66, 0.5, 0), ZIndex = 2, Parent = content })
+		Position = UDim2.new(0, 66, 0.5, m.Line and -8 or 0), ZIndex = 2, Parent = content })
+	local line = nil
+	if m.Line then -- what this weapon is for, in a few words (Config.Modes[...].Line)
+		line = text({ Name = "Line", Text = m.Line, TextSize = 13, TextColor3 = INK.dim, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 67, 0.5, 12), ZIndex = 2, Parent = content })
+	end
 	local icon = weaponIcon(name, { Size = UDim2.fromOffset(66, 42), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0),
 		ImageColor3 = INK.dim, ImageTransparency = 0.12, ZIndex = 2, Parent = content })
 	local charge = new("Frame", { Name = "Charge", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 64, 1, -6), Size = UDim2.fromOffset(0, 2),
@@ -286,7 +293,7 @@ for i, name in ipairs(Config.Order) do
 		tween(label, 0.25, { TextColor3 = INK.dim })
 		tween(slash, 0.25, { ImageColor3 = INK.dim })
 	end)
-	rows[name] = { button = btn, content = content, hl = hl, slash = slash, key = key, label = label, icon = icon, charge = charge, scale = sc, on = false }
+	rows[name] = { button = btn, content = content, hl = hl, slash = slash, key = key, label = label, line = line, icon = icon, charge = charge, scale = sc, on = false }
 end
 
 -- ammo: six brush slashes inside the revolver row
@@ -326,6 +333,7 @@ function UI.setMode(mode: string?)
 		tween(r.content, 0.35, { Position = UDim2.fromOffset(on and -14 or 0, 0) })
 		tween(r.label, 0.3, { TextColor3 = on and ink or INK.dim, TextSize = on and 24 or 22 })
 		tween(r.key, 0.3, { TextColor3 = on and ink or INK.dim })
+		if r.line then tween(r.line, 0.3, { TextColor3 = on and ink or INK.dim, TextStrokeTransparency = on and 0.35 or 0.72 }) end
 		tween(r.slash, 0.3, { ImageColor3 = on and ink or INK.dim })
 		tween(r.icon, 0.3, { ImageColor3 = on and ink or INK.dim, ImageTransparency = on and 0 or 0.12 })
 		local boost = r.icon:FindFirstChild("Boost") :: ImageLabel?
@@ -590,7 +598,7 @@ local function levelUp(level: number, coins: number)
 	banner.Visible = true
 	banner.GroupTransparency = 0
 	wipe(bannerBar, true, 0.55)
-	bannerEnso.Rotation = -120
+	bannerEnso.Rotation = 120
 	bannerEnso.ImageTransparency = 1
 	tween(bannerEnso, 0.9, { Rotation = 0, ImageTransparency = 0.15 }, QUINT, OUT, 0.1)
 	bannerNumScale.Scale = 2.2
@@ -604,7 +612,7 @@ local function levelUp(level: number, coins: number)
 	end
 	emblemScale.Scale = 1.45
 	tween(emblemScale, 0.7, { Scale = 1 }, Enum.EasingStyle.Elastic)
-	ensoImg.Rotation = -180
+	ensoImg.Rotation = 180
 	tween(ensoImg, 0.9, { Rotation = 0 }, QUINT)
 	sound("rbxasset://sounds/electronicpingshort.wav", 0.6, 0.8, screen)
 	task.delay(2.4, function()
@@ -641,6 +649,8 @@ local function hudIntro()
 end
 player.CharacterAdded:Connect(function() task.wait(0.2); hudIntro() end)
 hudIntro()
+-- and once more when PLAY is pressed on the title screen (it covered the first one)
+player:GetAttributeChangedSignal("InMenu"):Connect(function() if player:GetAttribute("InMenu") == false then hudIntro() end end)
 
 --------------------------------------------------------------------------- vitals loop
 local vit = { hp = 1, hpTrail = 1, hold = 0, st = 1, stTrail = 1, stHold = 0, flash = 0, shake = 0, lastHp = nil :: number? }
@@ -797,7 +807,7 @@ local function place()
 	-- sit right after Roblox's own buttons, vertically centred in the top bar
 	local ins = GuiService.TopbarInset
 	local h = math.max(ins.Height, 44)
-	local y = ins.Min.Y + (h - 44) / 2
+	local y = ins.Min.Y + (h - 44) / 2 + 5 -- +5: level with Roblox's own buttons (they sit 12 px down in the 58 px bar)
 	gear.Position = UDim2.fromOffset(ins.Min.X + 6, y)
 	gearKey.Position = UDim2.fromOffset(ins.Min.X + 6 + 22, y + 47)
 	panel.Position = UDim2.fromOffset(ins.Min.X + 6, y + 70)
@@ -833,9 +843,8 @@ gear.MouseEnter:Connect(function() tween(gear, 0.15, { BackgroundTransparency = 
 gear.MouseLeave:Connect(function() if not open then tween(gear, 0.2, { BackgroundTransparency = 0.3 }) end end)
 UI.setSettingsOpen = setOpen
 local SETTINGS = {
-	{ key = "Hints", label = "CONTROL HINTS", desc = "The key list above ARMS that changes with the weapon you hold" },
+	{ key = "Hints", label = "CONTROL HINTS", desc = "The key list above ARMS, and the line under each weapon's name" },
 	{ key = "Tracker", label = "MISSION TRACKER", desc = "Your three active missions on the left of the screen (J opens the journal)" },
-	{ key = "BoldText", label = "BOLD TEXT", desc = "Thicker lettering on the HUD and menus. Off brings back the original thin text" },
 }
 local settingRows: { [string]: any } = {}
 local function settingOn(key: string): boolean return player:GetAttribute("Setting" .. key) ~= false end
@@ -919,6 +928,106 @@ for i, sl in ipairs({ { key = "Master", label = "MASTER VOLUME", def = 1 }, { ke
 	end)
 	player:GetAttributeChangedSignal(attr):Connect(show)
 	show()
+end
+
+-- Music: a small player. Song name and time on top, a progress line, then PREV / PLAY-PAUSE / NEXT in the middle and
+-- LOOP (keep repeating this song; saved like the other settings) on the right.
+-- ApacheAudio writes MusicNow (song name) and MusicTrack (its Sound), and listens for MusicPrev / MusicSkip (counters)
+-- and MusicPaused (all local only).
+do
+	local ICON = { play = "rbxassetid://98320340933187", pause = "rbxassetid://105013742160654", next = "rbxassetid://115237897263672",
+		prev = "rbxassetid://120202258975037", loop = "rbxassetid://104391101617867" } -- W:/Apache Revolver/icons/make_music_icons.py
+	local row = new("Frame", { Name = "Music", LayoutOrder = 13, BackgroundColor3 = INK.panel, BackgroundTransparency = 0.2,
+		Size = UDim2.new(1, 0, 0, 100), Parent = settingsF }, { new("UICorner", { CornerRadius = UDim.new(0, 6) }) })
+	local now = new("TextLabel", { Name = "Song", Text = "", TextSize = 15, FontFace = F_BOLD, TextColor3 = INK.bone, BackgroundTransparency = 1,
+		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(14, 9), Size = UDim2.new(1, -120, 0, 20), Parent = row })
+	local time = new("TextLabel", { Name = "Time", Text = "0:00 / 0:00", TextSize = 13, FontFace = F_BOLD, TextColor3 = INK.dim, BackgroundTransparency = 1,
+		TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 9), Size = UDim2.fromOffset(100, 20), Parent = row })
+	local bar = new("Frame", { Name = "Progress", BackgroundColor3 = INK.faint, BorderSizePixel = 0, Position = UDim2.fromOffset(14, 36),
+		Size = UDim2.new(1, -28, 0, 4), Parent = row }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	local fill = new("Frame", { BackgroundColor3 = INK.crimson, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), Parent = bar },
+		{ new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	local function iconBtn(name: string, x: number, size: number, icon: string, round: boolean): ImageButton
+		local b = new("ImageButton", { Name = name, AutoButtonColor = false, Image = "", AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, x, 0, 70), Size = UDim2.fromOffset(size, size), BackgroundColor3 = INK.bone,
+			BackgroundTransparency = round and 0 or 1, Parent = row }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+		img(icon, { Name = "Icon", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(round and 0.5 or 0.72, round and 0.5 or 0.72),
+			ImageColor3 = round and INK.bg or INK.bone, ScaleType = Enum.ScaleType.Fit, Parent = b })
+		return b
+	end
+	local prev = iconBtn("Prev", -52, 30, ICON.prev, false)
+	local playB = iconBtn("PlayPause", 0, 40, ICON.pause, true)
+	local skip = iconBtn("Next", 52, 30, ICON.next, false)
+	local loop = new("ImageButton", { Name = "Loop", AutoButtonColor = false, Image = "", AnchorPoint = Vector2.new(1, 0.5), BackgroundTransparency = 1,
+		Position = UDim2.new(1, -12, 0, 70), Size = UDim2.fromOffset(30, 30), Parent = row })
+	local loopIcon = img(ICON.loop, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.8, 0.8),
+		ScaleType = Enum.ScaleType.Fit, Parent = loop })
+	local loopDot = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 0), Size = UDim2.fromOffset(4, 4),
+		BackgroundColor3 = INK.crimson, Parent = loop }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	local function hover(b: GuiButton, icon: ImageLabel, base: Color3)
+		b.MouseEnter:Connect(function() if b ~= playB then tween(icon, 0.12, { ImageColor3 = INK.crimson }) end end)
+		b.MouseLeave:Connect(function() if b ~= playB then tween(icon, 0.15, { ImageColor3 = base }) end end)
+	end
+	hover(prev, prev.Icon :: ImageLabel, INK.bone)
+	hover(skip, skip.Icon :: ImageLabel, INK.bone)
+	local function mmss(t: number): string
+		t = math.max(0, math.floor(t))
+		return ("%d:%02d"):format(t // 60, t % 60)
+	end
+	local function sound(): Sound?
+		local m = game:GetService("SoundService"):FindFirstChild("ApacheMaster")
+		local mu = m and m:FindFirstChild("ApacheMusic")
+		local s = mu and mu:FindFirstChild(tostring(player:GetAttribute("MusicTrack") or ""))
+		return (s and s:IsA("Sound")) and s or nil
+	end
+	local function show(animate: boolean?)
+		now.Text = UI.up((player:GetAttribute("MusicNow") :: string?) or "-")
+		local on = player:GetAttribute("SettingLoopSong") == true
+		local t = animate and 0.2 or 0
+		tween(loopIcon, t, { ImageColor3 = on and INK.crimson or INK.dim })
+		loopDot.Visible = on
+		local p = player:GetAttribute("MusicPaused") == true;
+		(playB.Icon :: ImageLabel).Image = p and ICON.play or ICON.pause
+	end
+	local function tick()
+		local s = sound()
+		local len = s and s.TimeLength or 0
+		local pos = s and math.min(s.TimePosition, len) or 0
+		time.Text = mmss(pos) .. " / " .. mmss(len)
+		fill.Size = UDim2.fromScale(len > 0 and pos / len or 0, 1)
+	end
+	local function flash(b: GuiButton)
+		local ic = b:FindFirstChild("Icon") :: ImageLabel?
+		if ic and b ~= playB then ic.ImageColor3 = INK.crimson; tween(ic, 0.4, { ImageColor3 = INK.bone }) end
+		if b == playB then playB.BackgroundColor3 = INK.crimson; tween(playB, 0.35, { BackgroundColor3 = INK.bone }) end
+	end
+	local function press(b: GuiButton, attr: string)
+		b.Activated:Connect(function()
+			player:SetAttribute(attr, ((player:GetAttribute(attr) :: number?) or 0) + 1)
+			flash(b)
+		end)
+	end
+	press(skip, "MusicSkip")
+	press(prev, "MusicPrev")
+	playB.Activated:Connect(function()
+		player:SetAttribute("MusicPaused", player:GetAttribute("MusicPaused") ~= true)
+		flash(playB)
+	end)
+	loop.Activated:Connect(function()
+		local want = player:GetAttribute("SettingLoopSong") ~= true
+		player:SetAttribute("SettingLoopSong", want) -- instant locally; the server saves it
+		task.spawn(function() pcall(function() ShopRemote:InvokeServer("Setting", "LoopSong", want) end) end)
+	end)
+	player:GetAttributeChangedSignal("MusicNow"):Connect(function() show(false); tick() end)
+	player:GetAttributeChangedSignal("MusicPaused"):Connect(function() show(false) end)
+	player:GetAttributeChangedSignal("SettingLoopSong"):Connect(function() show(true) end)
+	show(false)
+	task.spawn(function() -- the clock only runs while the settings panel is open
+		while row.Parent do
+			if settingsF.Visible then tick() end
+			task.wait(0.25)
+		end
+	end)
 end
 
 -- Controls: click a key, press the new one. Taking a key another action uses swaps the two. Esc cancels.
@@ -1051,6 +1160,7 @@ local vp = { model = nil :: Model?, pivot = CFrame.new(), base = CFrame.new() }
 local function showWeapon(item: any)
 	vpWorld:ClearAllChildren()
 	vp.model = nil
+	vp.id = item.Id
 	local src = StarterPack:FindFirstChild(Config.ToolName) or player.Backpack:FindFirstChild(Config.ToolName)
 	if not src then return end
 	local handle = src:FindFirstChild("Handle") :: BasePart
@@ -1261,7 +1371,7 @@ refreshPane = function(animate: boolean)
 			UI.crate.build(it)
 			pRarity.Text = track("ONE RANDOM DROP", 2); pRarity.TextColor3 = INK.bone
 			pReq.Text = e.state == "restricted" and track("NOT AVAILABLE FOR YOUR ACCOUNT", 1)
-				or track(("DUPLICATES REFUND %s COINS"):format(fmt(it.Refund or 0)), 1)
+				or track(("DUPLICATES GIVE %s COINS OR MORE"):format(fmt(Config.CrateMinRefund(it))), 1)
 		else
 			UI.crate.big.Text = "+" .. fmt(it.Coins)
 			UI.crate.big.TextColor3 = RARITY[it.Rarity] or INK.bone
@@ -1269,7 +1379,7 @@ refreshPane = function(animate: boolean)
 			pReq.Text = track(("R$ %d  ·  PAID WITH ROBUX"):format(it.Robux), 1)
 		end
 	elseif it.Category == "Skins" then
-		if animate or not vp.model then showWeapon(it) end
+		if animate or not vp.model or vp.id ~= it.Id then showWeapon(it) end -- (also when the profile's skin arrived after the first build)
 		trailFx.ImageTransparency = 1
 	else
 		vpWorld:ClearAllChildren(); vp.model = nil
@@ -1289,82 +1399,32 @@ refreshPane = function(animate: boolean)
 			trailFx.ImageTransparency = 0
 			wipe(trailFx, true, 0.5)
 		end
-		paneEnso.Rotation = -35
-		tween(paneEnso, 0.45, { Rotation = 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+		UI.ringSpeed = 220 -- a kick that settles back into the slow turn
 	end
 end
 
--- phases: "roll" (highlight running; the pane is locked) -> "reveal" (the drop on show for 3 s) -> nil.
--- Opening again, picking another row or tab during a reveal ends it and puts the odds list back first.
-function UI.crate.endReveal()
-	if UI.crate.phase ~= "reveal" then return end
-	UI.crate.gen += 1 -- cancels the pending end-of-reveal
-	UI.crate.phase = nil
-	UI.crate.busy = false
-	paneEnso.ImageColor3 = INK.crimson
-	trailFx.ImageTransparency = 1
-	vpWorld:ClearAllChildren(); vp.model = nil
-end
-
--- the roll: a highlight runs down the odds list, slows, and stops on what the server rolled; then the drop is shown
+-- opening a crate is staged over the whole window by ApacheCrates (crate bursts, reel, reveal); while it plays the pane is
+-- "busy" and phase is "roll". Closing the Armory ends it at once: the server granted the drop before the show started.
+UI.crate.stage = require(script.Parent:WaitForChild("ApacheCrates"))
+function UI.crate.endReveal() UI.crate.stage.cancel() end
 function UI.crate.reel(it: any, res: any, done: () -> ())
-	UI.crate.gen += 1
-	local g = UI.crate.gen
+	local drop = Config.ShopItem(res.item)
+	if not drop then UI.crate.busy = false; done() return end
 	UI.crate.busy = true
 	UI.crate.phase = "roll"
-	UI.crate.frame.Visible = true
-	local idx = 1
-	for i, e in ipairs(it.Pool) do if e[1] == res.item then idx = i end end
-	local n = #UI.crate.rows
-	local steps = n * 2 + idx -- two laps, then land
-	task.spawn(function()
-		for s = 1, steps do
-			if g ~= UI.crate.gen then return end
-			local cur = ((s - 1) % n) + 1
-			for i, r in ipairs(UI.crate.rows) do r.BackgroundTransparency = i == cur and 0.35 or 1 end
-			sound("rbxasset://sounds/electronicpingshort.wav", 0.12, 1.8 + s / steps * 0.6, shopGui)
-			task.wait(0.035 + 0.24 * (s / steps) ^ 3)
-		end
-		local drop = Config.ShopItem(res.item)
-		if UI.crate.rows[idx] then UI.crate.rows[idx].BackgroundTransparency = 0 end
-		task.wait(0.35)
-		if g ~= UI.crate.gen then return end
-		if not drop then UI.crate.busy = false; UI.crate.phase = nil; done() return end
-		-- reveal
-		UI.crate.phase = "reveal"
-		UI.crate.frame.Visible = false
-		vpWorld:ClearAllChildren(); vp.model = nil
-		trailFx.ImageTransparency = 1
-		pName.Text = track(UI.up(drop.Name), 2)
-		pRarity.Text = track(UI.up(drop.Rarity) .. (res.dup and "  ·  DUPLICATE" or "  ·  NEW"), 3)
-		pRarity.TextColor3 = RARITY[drop.Rarity] or INK.bone
-		pReq.Text = res.dup and track(("+%s COINS BACK"):format(fmt(res.refund or 0)), 1)
-			or track(("EQUIP IT IN %s"):format(UI.up(drop.Category)), 1)
-		if drop.Category == "Skins" then
-			showWeapon(drop)
-			viewport.ImageTransparency = 1
-			tween(viewport, 0.35, { ImageTransparency = 0 })
-		else
-			trailGrad.Color = Config.TrailSequence(drop.Id, Config.Modes.Knife.Color)
-			trailFx.ImageTransparency = 0
-			wipe(trailFx, true, 0.5)
-		end
-		flashMsg(res.dup and ("Duplicate " .. drop.Name .. ": +" .. fmt(res.refund or 0) .. " coins") or ("You found " .. drop.Name .. "!"), true)
-		sound("rbxasset://sounds/electronicpingshort.wav", 0.5, res.dup and 0.9 or 1.2, shopGui)
-		sEmblemScale.Scale = 1.3
-		tween(sEmblemScale, 0.7, { Scale = 1 }, Enum.EasingStyle.Elastic)
-		paneEnso.ImageColor3 = RARITY[drop.Rarity] or INK.crimson
-		paneEnso.Rotation = -90
-		tween(paneEnso, 0.6, { Rotation = 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
-		done()
-		task.wait(3)
-		if g ~= UI.crate.gen then return end
-		UI.crate.phase = nil
+	UI.crate.stage.play({ holder = holder, hide = { win, viewport, trailFx, sEmblem, closeBtn }, crate = it, drop = drop, res = res, onClose = function(equip: boolean)
 		UI.crate.busy = false
-		paneEnso.ImageColor3 = INK.crimson
-		trailFx.ImageTransparency = 1
-		if UI.shopOpen then refreshPane(false) end
-	end)
+		UI.crate.phase = nil
+		done()
+		flashMsg(res.dup and ("Duplicate " .. drop.Name .. ": +" .. fmt(res.refund or 0) .. " coins") or ("You found " .. drop.Name .. "!"), true)
+		if equip then
+			task.spawn(function()
+				local ok, ans = ShopRemote:InvokeServer("Equip", drop.Id)
+				flashMsg(ok and (drop.Name .. " equipped") or tostring(ans), ok == true)
+			end)
+		end
+		if UI.shopOpen then UI.crate.refresh() end
+	end })
 end
 do -- a Robux coin pack went through
 	local fxr = Apache:WaitForChild("Remotes"):WaitForChild("Fx") :: RemoteEvent
@@ -1383,6 +1443,8 @@ local function refreshAll()
 	if UI.shopOpen then tween(shopCoinNum, 0.6, { Value = coins }, EXPO) else shopCoinNum.Value = coins end
 	refreshPane(false)
 end
+
+UI.crate.refresh = refreshAll
 
 local function visibleRows(): { any }
 	local out = {}
@@ -1462,11 +1524,6 @@ action.Activated:Connect(function()
 	end
 	if st == "open" then
 		busy = true
-		-- the last drop is still on show: put this crate's odds back before rolling again (no overlap)
-		if UI.crate.phase == "reveal" then
-			UI.crate.endReveal()
-			refreshPane(false)
-		end
 		UI.crate.busy = true -- hold the odds list as it is (the coin / owned updates land before the roll)
 		local ok, res = ShopRemote:InvokeServer("Open", it.Id)
 		if not ok or type(res) ~= "table" then
@@ -1498,7 +1555,7 @@ action.Activated:Connect(function()
 		-- stamp: emblem pulse + ink burst behind the button
 		sEmblemScale.Scale = 1.25
 		tween(sEmblemScale, 0.6, { Scale = 1 }, Enum.EasingStyle.Elastic)
-		sEnso.Rotation = -90
+		sEnso.Rotation = 90
 		tween(sEnso, 0.55, { Rotation = 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
 		wipe(actionBar, true, 0.4)
 	else
@@ -1539,7 +1596,7 @@ function UI.setShop(open: boolean)
 		for _, i in ipairs({ sDisc, sEnso, sIcon }) do i.ImageTransparency = 1; tween(i, 0.3, { ImageTransparency = 0 }, QUAD, OUT, 0.12) end
 		tween(sEmblemScale, 0.55, { Scale = 1 }, BACK, OUT, 0.12)
 		tween(sEmblem, 0.7, { Rotation = 0 }, QUINT, OUT, 0.12)
-		sEnso.Rotation = -140
+		sEnso.Rotation = 140
 		tween(sEnso, 0.8, { Rotation = 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0.12)
 		-- header slides in
 		for i, l in ipairs({ title, subtitle }) do
@@ -1560,9 +1617,8 @@ function UI.setShop(open: boolean)
 		if activeTab == "Trails" then trailFx.ImageTransparency = 0; wipe(trailFx, true, 0.6, 0.42) end
 		-- the preview's red circle unwinds into place: eased at both ends and fading in, so it glides instead of snapping
 		-- the preview's red circle: a quick, even unwind that glides to a stop (Sine out: no slow start, no hard snap)
-		paneEnso.Rotation = -70
+		UI.ringSpeed = 320
 		paneEnso.ImageTransparency = 1
-		tween(paneEnso, 0.75, { Rotation = 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out, 0.15)
 		tween(paneEnso, 0.45, { ImageTransparency = 0.5 }, QUAD, OUT, 0.15)
 		actionScale.Scale = 0.8
 		tween(actionScale, 0.5, { Scale = 1 }, BACK, OUT, 0.5)
@@ -1570,6 +1626,7 @@ function UI.setShop(open: boolean)
 		shopCoinNum.Value = 0
 		tween(shopCoinNum, 0.9, { Value = player:GetAttribute("Coins") or 0 }, EXPO, OUT, 0.3)
 	else
+		UI.crate.endReveal() -- an opening in progress ends with the window
 		tween(backdrop, 0.3, { BackgroundTransparency = 1 })
 		tween(blur, 0.3, { Size = 0 })
 		tween(win, 0.3, { GroupTransparency = 1, Position = UDim2.fromOffset(0, 16) }, QUAD, IN)
@@ -1597,7 +1654,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 
 -- free the mouse while the shop is open; sway the preview
-RunService:BindToRenderStep("ApacheShopMouse", Enum.RenderPriority.Last.Value, function()
+RunService:BindToRenderStep("ApacheShopMouse", Enum.RenderPriority.Last.Value, function(dt)
 	if not UI.shopOpen then return end
 	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 	UserInputService.MouseIconEnabled = true
@@ -1606,10 +1663,14 @@ RunService:BindToRenderStep("ApacheShopMouse", Enum.RenderPriority.Last.Value, f
 		vp.model:PivotTo(vp.pivot * CFrame.Angles(0, t * 0.6, 0) * vp.pivot:ToObjectSpace(vp.base))
 	end
 	trailFx.Rotation = -12 + math.sin(t * 1.4) * 3
+	-- the ring behind the preview never stops turning (counter-clockwise, like every other one)
+	UI.ringSpeed = 26 + ((UI.ringSpeed or 26) - 26) * math.exp(-4 * dt)
+	paneEnso.Rotation = (paneEnso.Rotation - UI.ringSpeed * dt) % 360
 end)
 
 --------------------------------------------------------------------------- close quarters: banner + revolver lock
-local cqBanner = new("CanvasGroup", { Name = "CloseQuarters", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 16),
+do -- (scoped: 200-local limit)
+local cqBanner = new("CanvasGroup", { Name = "CloseQuarters", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 52),
 	Size = UDim2.fromOffset(440, 74), BackgroundTransparency = 1, GroupTransparency = 1, Visible = false, Parent = screen })
 table.insert(scales, new("UIScale", { Parent = cqBanner }))
 local cqBar = img(IMG.bar, { Size = UDim2.fromOffset(420, 46), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 0),
@@ -1618,19 +1679,19 @@ local cqTitle = text({ Text = track("CLOSE QUARTERS", 3), TextSize = 22, FontFac
 	Position = UDim2.new(0.5, 0, 0, 23), ZIndex = 2, Parent = cqBanner })
 local cqSub = text({ Text = "", TextSize = 13, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 52), ZIndex = 2, Parent = cqBanner })
 local cqScale = new("UIScale", { Parent = cqTitle })
-local gunLock = text({ Name = "Lock", Text = track("BLADES ONLY"), TextSize = 13, FontFace = F_BOLD, TextColor3 = INK.crimson,
+local gunLock = text({ Name = "Lock", Text = track("LOCKED"), TextSize = 13, FontFace = F_BOLD, TextColor3 = INK.crimson,
 	AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -78, 0.5, 0), Visible = false, ZIndex = 4, Parent = rows.Gun.content })
 local cqOn = false
 function UI.setCloseQuarters(on: boolean, reason: string?)
 	local where = (reason and reason ~= "Engaged") and (UI.up(reason) .. "  ·  ") or ""
-	cqSub.Text = track(where .. "BLADES ONLY  ·  HASTE", 1)
+	cqSub.Text = track(where .. "REVOLVER LOCKED  ·  HASTE", 1)
 	if on == cqOn then return end
 	cqOn = on
 	gunLock.Visible = on
 	tween(rows.Gun.label, 0.25, { TextTransparency = on and 0.55 or 0 })
 	tween(rows.Gun.icon, 0.25, { ImageTransparency = on and 0.75 or 0.3 })
 	if on then
-		cqBanner.Visible = true
+		cqBanner.Visible = player:GetAttribute("InTutorial") ~= true -- the lesson card has that spot
 		tween(cqBanner, 0.25, { GroupTransparency = 0 })
 		wipe(cqBar, true, 0.4)
 		cqScale.Scale = 1.3
@@ -1652,12 +1713,19 @@ function UI.flashGunLocked()
 	if cqOn then cqScale.Scale = 1.15; tween(cqScale, 0.3, { Scale = 1 }, BACK) end
 	sound("rbxassetid://117629133235583", 0.4, 1.2, screen)
 end
+end
 
 --------------------------------------------------------------------------- map of Liège (M)
 local MapData = nil
 task.spawn(function()
-	local ms = Apache:WaitForChild("MapData", 10)
-	if ms then pcall(function() MapData = require(ms) end) end
+	-- each map in the rotation has its own data; the screen is redrawn when the map changes
+	local function load()
+		local ms = Apache:FindFirstChild("MapData_" .. tostring(workspace:GetAttribute("MapRoot"))) or Apache:WaitForChild("MapData", 10)
+		if ms then pcall(function() MapData = require(ms) end) end
+		if UI.redrawMap then UI.redrawMap() end
+	end
+	workspace:GetAttributeChangedSignal("MapRoot"):Connect(load)
+	load()
 end)
 local mapGui = new("ScreenGui", { Name = "ApacheMap", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 8, Enabled = false,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = pg })
@@ -1752,9 +1820,14 @@ local function buildMap()
 	end
 end
 UI.mapOpen = false
+function UI.redrawMap()
+	for _, c in ipairs(field:GetChildren()) do if c ~= youArrow and c ~= youRing then c:Destroy() end end
+	mapBuilt = false
+	if UI.mapOpen then buildMap() end
+end
 local mapGen = 0
 function UI.setMap(open: boolean)
-	if open == UI.mapOpen then return end
+	if open == UI.mapOpen or (open and player:GetAttribute("InTutorial")) then return end
 	UI.mapOpen = open
 	mapGen += 1
 	local gen = mapGen
@@ -1767,7 +1840,7 @@ function UI.setMap(open: boolean)
 		tween(mapWin, 0.3, { GroupTransparency = 0 }, QUAD)
 		tween(mapWinScale, 0.55, { Scale = 1 }, QUINT)
 		wipe(mapWin, true, 0.55)
-		youRing.Rotation = -120
+		youRing.Rotation = 120
 		tween(youRing, 0.8, { Rotation = 0 }, QUINT)
 	else
 		tween(mapShade, 0.25, { BackgroundTransparency = 1 })
@@ -1954,16 +2027,14 @@ do -- (scoped: the module's top level is near Luau's 200-local limit)
 -- { key text, label, row id } built from the player's current key bindings (Settings > Controls)
 local function hintSet(mode: string): { { string } }
 	local L = Keys.label
-	local lockTxt = "SHIFT LOCK  " .. (player:GetAttribute("ApacheMeleeLock") == false and "OFF" or "ON")
 	if mode == "Gun" then
-		return { { "LMB", "FIRE" }, { L("Reload"), "RELOAD" }, { L("Knife") .. "  " .. L("Knuckles"), "SWAP" }, { L("Shoulder"), "SWAP SHOULDER" }, { L("Gun"), "HOLSTER" } }
+		return { { "LMB", "FIRE" }, { L("Reload"), "RELOAD" }, { L("Knife") .. "  " .. L("Knuckles"), "SWAP" }, { L("Shoulder"), "SWAP HANDS" }, { L("Gun"), "HOLSTER" } }
 	elseif mode == "Knife" then
-		return { { "LMB", "SLASH" }, { L("Defend"), "WEAVE   A / D  SIDE", "Defend" }, { "BEHIND", "BACKSTAB" }, { L("ShiftLock"), lockTxt, "ShiftLock" }, { L("Shoulder"), "SWAP SHOULDER" }, { L("Knife"), "HOLSTER" } }
+		return { { "LMB", "SLASH" }, { L("Defend"), "WEAVE   A / D  SIDE", "Defend" }, { "BEHIND", "BACKSTAB" }, { L("Shoulder"), "SWAP HANDS" }, { L("Knife"), "HOLSTER" } }
 	elseif mode == "Knuckles" then
-		return { { "LMB", "PUNCH   3RD HITS HARD" }, { L("Defend"), "HOLD  BLOCK   TAP  PARRY", "Defend" }, { L("ShiftLock"), lockTxt, "ShiftLock" }, { L("Shoulder"), "SWAP SHOULDER" }, { L("Knuckles"), "HOLSTER" } }
+		return { { "LMB", "PUNCH" }, { L("Defend"), "HOLD TO BLOCK", "Defend" }, { L("Defend"), "TAP " .. L("Defend") .. " TO PARRY", "Parry" }, { L("Shoulder"), "SWAP HANDS" }, { L("Knuckles"), "HOLSTER" } }
 	end
-	local idleTxt = "SHIFT LOCK  " .. (player:GetAttribute("ApacheIdleLock") == true and "ON" or "OFF")
-	return { { L("Gun") .. "  " .. L("Knife") .. "  " .. L("Knuckles"), "DRAW" }, { L("Dash"), "DASH" }, { L("Slide"), "SLIDE" }, { L("Sprint"), "SPRINT" }, { L("ShiftLock"), idleTxt, "ShiftLock" }, { L("Journal"), "JOURNAL" } }
+	return { { L("Gun") .. "  " .. L("Knife") .. "  " .. L("Knuckles"), "DRAW" }, { L("Dash"), "DASH" }, { L("Sprint"), "SPRINT" }, { L("Journal"), "JOURNAL" } }
 end
 -- dark backing card so the keys read over bright plaster and sky
 local hintsC = new("CanvasGroup", { Name = "Controls", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -36, 1, -270),
@@ -1986,6 +2057,20 @@ local function buildHints(key: string)
 		new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right,
 			VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), Parent = row })
 		local label = text({ Name = "Label", Text = track(h[2], 1), TextSize = 16, TextColor3 = INK.bone, LayoutOrder = 1, Parent = row })
+		if h[1] == "LMB" then -- a little mouse with its left button lit red
+			local W, H = 19, 27
+			local round = UDim.new(0, 9)
+			local mouse = new("Frame", { Name = "Mouse", LayoutOrder = 2, BackgroundTransparency = 1, Size = UDim2.fromOffset(W + 10, H), Parent = row })
+			local body = new("Frame", { Name = "Body", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(W, H),
+				BackgroundColor3 = INK.bone, BorderSizePixel = 0, Parent = mouse }, { new("UICorner", { CornerRadius = round }) })
+			local clip = new("Frame", { Name = "Left", BackgroundTransparency = 1, ClipsDescendants = true, Size = UDim2.fromOffset(9, 12), Parent = body })
+			new("Frame", { Size = UDim2.fromOffset(W, H), BackgroundColor3 = hex("#F0203F"), BorderSizePixel = 0, Parent = clip }, { new("UICorner", { CornerRadius = round }) })
+			new("Frame", { Name = "Split", Position = UDim2.fromOffset(9, 0), Size = UDim2.fromOffset(1, 12), BackgroundColor3 = INK.bg, BorderSizePixel = 0, Parent = body })
+			new("Frame", { Name = "Seam", Position = UDim2.fromOffset(0, 12), Size = UDim2.fromOffset(W, 1), BackgroundColor3 = INK.bg, BorderSizePixel = 0, Parent = body })
+			new("Frame", { Name = "Wheel", Position = UDim2.fromOffset(8, 4), Size = UDim2.fromOffset(3, 6), BackgroundColor3 = INK.bg, BorderSizePixel = 0, Parent = body },
+				{ new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+			continue
+		end
 		-- keycap: pale cap, dark letters, mode-coloured edge
 		local chip = new("Frame", { Name = "Key", LayoutOrder = 2, BackgroundColor3 = INK.bone, BackgroundTransparency = 0,
 			Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X, Parent = row }, {
@@ -2013,14 +2098,23 @@ local function watchBlock(char: Model)
 		if not r or hintKey ~= "Knuckles" then return end
 		local on = char:GetAttribute("Blocking") == true
 		tween(r.chip, 0.15, { BackgroundColor3 = on and INK.brass or INK.bone })
-		r.label.Text = track(on and "BLOCKING" or "HOLD  BLOCK   TAP  PARRY", 1)
+		r.label.Text = track(on and "BLOCKING" or "HOLD TO BLOCK", 1)
 		tween(r.label, 0.15, { TextColor3 = on and INK.brass or INK.bone })
 	end)
 end
 player.CharacterAdded:Connect(watchBlock)
 if player.Character then watchBlock(player.Character) end
 -- Settings > Control hints
-local function applyHintsSetting() hintsC.Visible = player:GetAttribute("SettingHints") ~= false end
+local function applyHintsSetting()
+	local on = player:GetAttribute("SettingHints") ~= false
+	hintsC.Visible = on
+	for _, r in pairs(rows) do -- the line under each weapon's name goes with it, and the name moves back to the middle
+		if r.line then
+			r.line.Visible = on
+			r.label.Position = UDim2.new(0, 66, 0.5, on and -8 or 0)
+		end
+	end
+end
 player:GetAttributeChangedSignal("SettingHints"):Connect(applyHintsSetting)
 applyHintsSetting()
 -- rebinding (or toggling melee shift lock) redraws the key chips for whatever is in hand
@@ -2030,8 +2124,6 @@ local function redrawHints()
 	setHints(k ~= "None" and k or nil)
 end
 Keys.Changed:Connect(redrawHints)
-player:GetAttributeChangedSignal("ApacheMeleeLock"):Connect(redrawHints)
-player:GetAttributeChangedSignal("ApacheIdleLock"):Connect(redrawHints)
 do
 	local baseSetMode = UI.setMode
 	function UI.setMode(mode: string?)
@@ -2080,7 +2172,7 @@ do -- (scoped: the module's top level is near Luau's 200-local limit)
 		ring.Size = UDim2.fromOffset(30, 30)
 		ring.Rotation = math.random(0, 360)
 		ring.ImageTransparency = 0
-		tween(ring, 0.45, { Size = UDim2.fromOffset(92, 92), Rotation = ring.Rotation + 60 }, QUINT)
+		tween(ring, 0.45, { Size = UDim2.fromOffset(92, 92), Rotation = ring.Rotation - 60 }, QUINT)
 		tween(ring, 0.5, { ImageTransparency = 1 }, QUAD, IN, 0.1)
 	end
 end

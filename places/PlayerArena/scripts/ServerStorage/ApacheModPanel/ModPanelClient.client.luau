@@ -1,7 +1,8 @@
 --!strict
 -- Mod panel (only given to Config.ModUserIds by ApacheServer; the server checks every action too).
 -- A "MOD" button next to the settings gear opens it: spawn training dummies or any enemy kind 10-12 studs in front of
--- you, make spawned enemies passive (they keep their reflexes but never attack), clear everything you spawned.
+-- you, make spawned enemies passive (they keep their reflexes but never attack), clear everything you spawned, and
+-- switch to any map in the rotation right away (its 10 minutes start over).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GuiService = game:GetService("GuiService")
@@ -56,12 +57,12 @@ end
 local function section(text: string, order: number)
 	label({ Text = text, TextSize = 13, TextColor3 = DIM, LayoutOrder = order, Size = UDim2.new(1, 0, 0, 20), Parent = panel })
 end
-local function rowButton(order: number, title: string, note: string?, onClick: () -> ())
+local function rowButton(order: number, title: string, note: string?, onClick: () -> (), tagText: string?)
 	local b = new("TextButton", { Text = "", AutoButtonColor = false, LayoutOrder = order, BackgroundColor3 = PANEL, BackgroundTransparency = 0.15,
 		Size = UDim2.new(1, 0, 0, note and 40 or 30), Parent = panel }, { corner(6) })
 	label({ Text = title, TextSize = 14, Position = UDim2.fromOffset(10, note and 4 or 0), Size = UDim2.new(1, -70, 0, note and 18 or 30), Parent = b })
 	if note then label({ Text = note, TextSize = 11, TextColor3 = DIM, Position = UDim2.fromOffset(10, 21), Size = UDim2.new(1, -70, 0, 14), Parent = b }) end
-	local tag = label({ Text = "SPAWN", TextSize = 11, TextColor3 = BG, TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0,
+	local tag = label({ Text = tagText or "SPAWN", TextSize = 11, TextColor3 = BG, TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0,
 		BackgroundColor3 = BONE, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(54, 20), Parent = b })
 	tag.BackgroundTransparency = 0
 	corner(4).Parent = tag
@@ -83,6 +84,28 @@ task.spawn(function()
 	local ok, good, data = pcall(function() return Remote:InvokeServer("List") end)
 	if not (ok and good and type(data) == "table") then say(false, "Couldn't load the spawn list") return end
 	passive = data.passive == true
+	section("MAP", 2)
+	local mapTags: { [string]: TextLabel } = {}
+	for i, m in ipairs(data.maps or {}) do
+		local _, tag = rowButton(2 + i, m.name, nil, function()
+			if workspace:GetAttribute("MapRoot") ~= m.id then say(true, "Switching to " .. m.name .. "...") end
+			call("Map", m.id)
+		end, "SWITCH")
+		mapTags[m.id] = tag
+	end
+	local function showMap()
+		for id, tag in pairs(mapTags) do
+			local here = workspace:GetAttribute("MapRoot") == id
+			tag.Text = here and "ACTIVE" or "SWITCH"
+			tag.BackgroundColor3 = here and CRIMSON or BONE
+			tag.TextColor3 = here and BONE or BG
+		end
+	end
+	workspace:GetAttributeChangedSignal("MapRoot"):Connect(showMap)
+	showMap()
+	section("TUTORIAL", 6)
+	rowButton(7, "Play it now", nil, function() call("Tutorial", "Start") end, "START")
+	rowButton(8, "Offer it at my next join", nil, function() call("Tutorial", "Reset") end, "RESET")
 	section("TRAINING DUMMIES", 10)
 	for i, d in ipairs(data.dummies) do rowButton(10 + i, d.title, nil, function() call("Dummy", d.id) end) end
 	section("ENEMIES", 30)
@@ -125,7 +148,7 @@ end
 local function place()
 	local ins = GuiService.TopbarInset
 	local h = math.max(ins.Height, 44)
-	local y = ins.Min.Y + (h - 44) / 2
+	local y = ins.Min.Y + (h - 44) / 2 + 5 -- level with Roblox's own buttons and the settings gear
 	btn.Position = UDim2.fromOffset(ins.Min.X + 6 + 52, y) -- right of the gear
 	-- right of where the Settings panel opens, so both can be open
 	panel.Position = UDim2.fromOffset(ins.Min.X + 6 + 400 * scale.Scale, y + 70)
@@ -153,3 +176,5 @@ local function setOpen(on: boolean)
 	btn.BackgroundTransparency = on and 0.05 or 0.3
 end
 btn.Activated:Connect(function() setOpen(not open) end)
+-- out of the way when the tutorial starts
+player:GetAttributeChangedSignal("InTutorial"):Connect(function() if open and player:GetAttribute("InTutorial") then setOpen(false) end end)

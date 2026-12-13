@@ -1,5 +1,5 @@
 --!strict
--- Bold text (Settings > BOLD TEXT, player attribute SettingBoldText, on by default): every text in the Apache screens
+-- Bold text, always on (the setting is gone for now; SettingBoldText = false would still turn it off): every text in the Apache screens
 -- uses the dash / slide chips' lettering (Merriweather Bold). Each label's own font is remembered, so switching the
 -- setting off brings back the original thin text. A script that later changes a label's font sets its thin-mode font.
 local Players = game:GetService("Players")

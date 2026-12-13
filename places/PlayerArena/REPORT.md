@@ -2,9 +2,9 @@
 
 ## Overview
 
-- 11571 instances, 5451 parts (104 MeshPart, 0 UnionOperation, 4891 Part, 447 WedgePart)
-- 67 Humanoids, 29 scripts (5 Script, 14 LocalScript, 10 ModuleScript), 2 Tools, 90 Animations, 0 Sounds
-- 64 PointLights / SpotLights / SurfaceLights
+- 12176 instances, 5954 parts (130 MeshPart, 0 UnionOperation, 5304 Part, 503 WedgePart)
+- 67 Humanoids, 47 scripts (5 Script, 21 LocalScript, 21 ModuleScript), 2 Tools, 90 Animations, 0 Sounds
+- 88 PointLights / SpotLights / SurfaceLights
 - Workspace: StreamingEnabled = true
 - Player avatar type (StarterPlayer.GameSettingsAvatar): Enum.GameAvatarType.R15
 
@@ -13,8 +13,11 @@
 | Where | Name | Class | Parts | Notes |
 |---|---|---|---|---|
 | Workspace | Terrain | Terrain | 1 |  |
-| Workspace | LiegeDuel | Model | 2105 | the 250 x 250 duel map from this repo |
 | Workspace | Baseplate | Part | 1 |  |
+| Workspace | LiegeDuel | Model | 2084 | the 250 x 250 duel map from this repo |
+| ReplicatedFirst | ApacheProp | Model | 26 | 26 meshparts |
+| ReplicatedFirst | ApacheCinematic | ModuleScript | 0 |  |
+| ReplicatedFirst | ApacheIntro | LocalScript | 0 |  |
 | StarterPlayer | StarterCharacter | Model | 7 | 1 humanoids |
 | StarterPack | ApacheRevolver | Tool | 32 | 26 meshparts |
 | ServerScriptService | ApacheServer | Script | 0 |  |
@@ -23,11 +26,16 @@
 | ServerScriptService | LiegeAmbience | Script | 0 |  |
 | ServerScriptService | LiegeTownsfolk | Script | 0 |  |
 | ServerScriptService | AvatarLooks | Script | 0 |  |
+| ServerScriptService | ApacheMaps | ModuleScript | 0 |  |
+| ServerScriptService | ApacheTutorial | ModuleScript | 0 |  |
 | ServerStorage | LiegeDuelGenerator | ModuleScript | 0 |  |
 | ServerStorage | DummyTemplates | Folder | 48 | 45 meshparts, 3 humanoids |
 | ServerStorage | ApacheRevolver_v2_backup | Tool | 13 | 7 meshparts |
 | ServerStorage | ApacheRevolverSource | Model | 26 | 26 meshparts |
 | ServerStorage | LiegeNPCs | Folder | 3218 | the NPC templates from this repo (R6), 63 humanoids |
+| ServerStorage | FoundryGenerator | ModuleScript | 0 |  |
+| ServerStorage | Maps | Folder | 160 |  |
+| ServerStorage | TutorialYard | Model | 338 |  |
 | TestService | RobloxLSP_Settings | ModuleScript | 0 |  |
 
 ## Characters (models with a Humanoid)
@@ -125,30 +133,48 @@
 | Path | Class | Lines | Uses |
 |---|---|---|---|
 | Workspace.LiegeAmbience.AmbienceCore | ModuleScript | 278 | Lighting, Apache, Ambience, CollectionService |
+| ReplicatedFirst.ApacheCinematic | ModuleScript | 349 | TweenService, Apache |
+| ReplicatedFirst.ApacheIntro | LocalScript | 292 | TweenService, Apache |
+| StarterPlayer.StarterPlayerScripts.ApacheCombo | LocalScript | 110 | TweenService, Apache |
+| StarterPlayer.StarterPlayerScripts.ApacheWeapons | ModuleScript | 747 | Humanoid, Apache |
+| StarterPlayer.StarterPlayerScripts.ApacheMeleeFx | LocalScript | 193 | Raycast, TweenService, RemoteEvent, Humanoid, NPC, Apache, CollectionService |
+| StarterPlayer.StarterPlayerScripts.ApacheSaveNotice | LocalScript | 68 | TweenService, Apache |
+| StarterPlayer.StarterPlayerScripts.ApacheTutorial | LocalScript | 443 | Raycast, TweenService, RemoteEvent, Humanoid, Apache |
+| StarterPlayer.StarterPlayerScripts.ApacheScoreboard | LocalScript | 218 | TweenService, Apache |
+| StarterPlayer.StarterPlayerScripts.ApacheCrates | ModuleScript | 489 | TweenService, Apache |
+| StarterPlayer.StarterPlayerScripts.ApacheMapClock | LocalScript | 78 | TweenService, Apache |
 | StarterPlayer.StarterPlayerScripts.ApacheTextStyle | LocalScript | 49 | Apache |
-| StarterPlayer.StarterPlayerScripts.ApacheAudio | LocalScript | 94 | TweenService, Apache |
-| StarterPlayer.StarterPlayerScripts.ApacheCooldowns | LocalScript | 197 | TweenService, Apache |
+| StarterPlayer.StarterPlayerScripts.ApacheAudio | LocalScript | 138 | TweenService, Apache |
+| StarterPlayer.StarterPlayerScripts.ApacheCooldowns | LocalScript | 290 | TweenService, Apache |
 | StarterPlayer.StarterPlayerScripts.ApacheTownsfolkClient | LocalScript | 58 | RemoteEvent, Humanoid, Apache, CollectionService |
 | StarterPlayer.StarterPlayerScripts.ApacheAmbienceClient | LocalScript | 56 | Lighting, Ambience, CollectionService |
-| StarterPlayer.StarterPlayerScripts.ApacheJournal | LocalScript | 346 | TweenService, RemoteEvent, Apache |
-| StarterPlayer.StarterPlayerScripts.ApachePerf | LocalScript | 62 | Ambience, CollectionService |
-| StarterPlayer.StarterPlayerScripts.ApacheMouseLock | LocalScript | 77 | Humanoid, Apache |
-| StarterPlayer.StarterPlayerScripts.ApacheMovement | ModuleScript | 442 | Raycast, RemoteEvent, Humanoid, Apache |
-| StarterPlayer.StarterPlayerScripts.ApacheUI | ModuleScript | 2124 | TweenService, RemoteEvent, Lighting, Humanoid, Boss, Arena, Apache |
-| StarterPlayer.StarterPlayerScripts.ApacheClient | LocalScript | 1690 | Raycast, TweenService, RemoteEvent, Humanoid, NPC, Boss, Apache, CollectionService |
+| StarterPlayer.StarterPlayerScripts.ApacheJournal | LocalScript | 406 | TweenService, RemoteEvent, Apache |
+| StarterPlayer.StarterPlayerScripts.ApachePerf | LocalScript | 71 | Ambience, CollectionService |
+| StarterPlayer.StarterPlayerScripts.ApacheMouseLock | LocalScript | 70 | Humanoid, Apache |
+| StarterPlayer.StarterPlayerScripts.ApacheMovement | ModuleScript | 368 | Raycast, RemoteEvent, Humanoid, Apache |
+| StarterPlayer.StarterPlayerScripts.ApacheUI | ModuleScript | 2216 | TweenService, RemoteEvent, Lighting, Humanoid, Boss, Arena, Apache |
+| StarterPlayer.StarterPlayerScripts.ApacheClient | LocalScript | 1737 | Raycast, TweenService, RemoteEvent, Humanoid, NPC, Boss, Apache, CollectionService |
 | StarterPlayer.StarterCharacter.Animate | LocalScript | 586 | Animator, LoadAnimation, Humanoid |
-| ReplicatedStorage.Apache.Keybinds | ModuleScript | 93 | Apache |
+| ReplicatedStorage.Apache.Poses | ModuleScript | 75 | Apache |
+| ReplicatedStorage.Apache.WeaponGuide | ModuleScript | 67 | Apache |
+| ReplicatedStorage.Apache.TutorialSteps | ModuleScript | 42 | Apache |
+| ReplicatedStorage.Apache.MapData_Foundry | ModuleScript | 45 |  |
+| ReplicatedStorage.Apache.Maps | ModuleScript | 12 | Apache |
+| ReplicatedStorage.Apache.Keybinds | ModuleScript | 92 | Apache |
 | ReplicatedStorage.Apache.MapData | ModuleScript | 90 | Apache |
-| ReplicatedStorage.Apache.Config | ModuleScript | 428 | DataStore, NPC, Boss, Apache, LiegeNPCs |
-| ServerScriptService.ApacheServer | Script | 1682 | PathfindingService, Animator, LoadAnimation, ProximityPrompt, Raycast, GetPartBoundsInBox, RemoteEvent, Humanoid, NPC, Boss, Apache, LiegeNPCs, CollectionService, SetNetworkOwner |
+| ReplicatedStorage.Apache.Config | ModuleScript | 489 | DataStore, NPC, Boss, Apache, LiegeNPCs |
+| ServerScriptService.ApacheServer | Script | 1847 | PathfindingService, Animator, LoadAnimation, ProximityPrompt, Raycast, GetPartBoundsInBox, RemoteEvent, Humanoid, NPC, Boss, Apache, LiegeNPCs, CollectionService, SetNetworkOwner |
 | ServerScriptService.DummyService | Script | 36 | Humanoid |
-| ServerScriptService.ApacheEconomy | ModuleScript | 429 | RemoteEvent, DataStore, Humanoid, NPC, Boss, Apache |
-| ServerScriptService.LiegeAmbience | Script | 119 | Lighting, Apache, Ambience, CollectionService |
+| ServerScriptService.ApacheEconomy | ModuleScript | 500 | RemoteEvent, DataStore, Humanoid, NPC, Boss, Apache |
+| ServerScriptService.LiegeAmbience | Script | 126 | Lighting, Apache, Ambience, CollectionService |
 | ServerScriptService.LiegeTownsfolk | Script | 143 | Animator, LoadAnimation, ProximityPrompt, RemoteEvent, Humanoid, NPC, Boss, Apache, LiegeNPCs, CollectionService |
 | ServerScriptService.AvatarLooks | Script | 30 | Humanoid |
+| ServerScriptService.ApacheMaps | ModuleScript | 158 | Humanoid, Apache |
+| ServerScriptService.ApacheTutorial | ModuleScript | 455 | RemoteEvent, Humanoid, Apache |
 | ServerStorage.LiegeDuelGenerator | ModuleScript | 991 | Apache, Ambience |
+| ServerStorage.FoundryGenerator | ModuleScript | 181 |  |
 | ServerStorage.LiegeNPCs.NPCCatalog | ModuleScript | 816 | NPC, Boss, Arena, Apache |
-| ServerStorage.ApacheModPanel.ModPanelClient | LocalScript | 156 | TweenService, Apache |
+| ServerStorage.ApacheModPanel.ModPanelClient | LocalScript | 181 | TweenService, Apache |
 | ServerStorage.DummyTemplates.Dummy3.Animate | LocalScript | 972 | Animator, LoadAnimation, Humanoid |
 | ServerStorage.DummyTemplates.Dummy2.Animate | LocalScript | 972 | Animator, LoadAnimation, Humanoid |
 | ServerStorage.DummyTemplates.Dummy1.Animate | LocalScript | 972 | Animator, LoadAnimation, Humanoid |

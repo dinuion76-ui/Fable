@@ -1,9 +1,9 @@
 --!strict
--- Combat camera: shift lock switches on by itself whenever an Apache mode is out (gun, knife or knuckles) and off
--- when it's holstered. Q (rebindable: Config.Keys.Shoulder) swaps which shoulder the camera sits over (right by default, like Roblox's shift lock).
+-- Combat camera: shift lock. Q (rebindable: Config.Keys.Shoulder) swaps which shoulder the camera sits over (right by default, like Roblox's shift lock).
 -- (Roblox's own shift lock is disabled in StarterPlayer so Shift stays free for sprinting.)
--- Alt (rebindable: Config.Keys.ShiftLock) toggles the lock: with the blade or knuckles out (attribute "ApacheMeleeLock",
--- on by default) and with nothing drawn ("ApacheIdleLock", off by default). The revolver always aims locked.
+-- Alt (rebindable: Config.Keys.ShiftLock) is one toggle for unarmed, blade and knuckles (player attribute "ApacheLockOn",
+-- shown as a chip by ApacheCooldowns). With the revolver out the lock is always on (Config.ShiftLock.GunForced).
+-- "ApacheShiftLock" = whether the lock applies right now.
 -- ApacheClient owns Humanoid.CameraOffset and reads the player attribute "ApacheShoulder" (1 = right, -1 = left).
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -14,8 +14,7 @@ local LOCK_CURSOR = "rbxasset://textures/MouseLockedCursor.png"
 
 local player = Players.LocalPlayer
 player:SetAttribute("ApacheShoulder", 1)
-if player:GetAttribute("ApacheMeleeLock") == nil then player:SetAttribute("ApacheMeleeLock", true) end
-if player:GetAttribute("ApacheIdleLock") == nil then player:SetAttribute("ApacheIdleLock", false) end
+if player:GetAttribute("ApacheLockOn") == nil then player:SetAttribute("ApacheLockOn", Config.ShiftLock.Default) end
 local wasLocked = false
 
 UserInputService.InputBegan:Connect(function(input, processed)
@@ -24,12 +23,12 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		player:SetAttribute("ApacheShoulder", -((player:GetAttribute("ApacheShoulder") :: number?) or 1))
 	elseif input.KeyCode == Config.Keys.ShiftLock then
 		local char = player.Character
-		local mode = char and char:GetAttribute("ApacheMode")
-		if mode == "Knife" or mode == "Knuckles" then
-			player:SetAttribute("ApacheMeleeLock", player:GetAttribute("ApacheMeleeLock") == false)
-		elseif mode == nil then
-			player:SetAttribute("ApacheIdleLock", player:GetAttribute("ApacheIdleLock") ~= true)
+		-- nothing to toggle while the revolver holds it on: the chip's padlock rattles instead (ApacheCooldowns)
+		if Config.ShiftLock.GunForced and char and char:GetAttribute("ApacheMode") == "Gun" then
+			player:SetAttribute("ApacheLockDenied", os.clock())
+			return
 		end
+		player:SetAttribute("ApacheLockOn", player:GetAttribute("ApacheLockOn") ~= true)
 	end
 end)
 
@@ -45,13 +44,7 @@ RunService:BindToRenderStep("ApacheShiftLock", Enum.RenderPriority.Camera.Value 
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local mode = char and char:GetAttribute("ApacheMode")
 	local alive = hum ~= nil and hum.Health > 0
-	-- revolver: always locked. Blade / knuckles: on unless toggled off. Nothing drawn: off unless toggled on.
-	local wantLock
-	if mode == nil then
-		wantLock = alive and player:GetAttribute("ApacheIdleLock") == true
-	else
-		wantLock = alive and (mode == "Gun" or player:GetAttribute("ApacheMeleeLock") ~= false)
-	end
+	local wantLock = alive and (player:GetAttribute("ApacheLockOn") == true or (Config.ShiftLock.GunForced and mode == "Gun"))
 	local locked = wantLock and not menuOpen()
 	player:SetAttribute("ApacheShiftLock", wantLock)
 	-- unarmed + locked: the body turns with the camera like Roblox's shift lock (armed modes are turned by ApacheClient)
