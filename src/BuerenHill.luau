@@ -256,9 +256,9 @@ return function(config, R)
 		if axis == "Z" then lo, hi = S, N end
 		local function spandrel(p0, p1, h, dir, inset)
 			if axis == "X" then
-				wedge(parent, p0, yTop - h, d0 + inset, p1, yTop, d1 - inset, dir, color, mat, { flip = true }, "Arch")
+				wedge(parent, p0, yTop - h, d0 + inset, p1, yTop, d1 - inset, dir, color, mat, { flip = true, noshadow = true }, "Arch")
 			else
-				wedge(parent, d0 + inset, yTop - h, p0, d1 - inset, yTop, p1, dir, color, mat, { flip = true }, "Arch")
+				wedge(parent, d0 + inset, yTop - h, p0, d1 - inset, yTop, p1, dir, color, mat, { flip = true, noshadow = true }, "Arch")
 			end
 		end
 		if plain then
@@ -420,7 +420,7 @@ return function(config, R)
 			elseif up == W then bx0, bx1 = x1 - a1, x1 - a0
 			elseif up == S then bz0, bz1 = z0 + a0, z0 + a1
 			else bz0, bz1 = z1 - a1, z1 - a0 end
-			box(parent, bx0, yBase, bz0, bx1, top, bz1, i % 2 == 0 and colA or colB, mat, { nc = true }, "Step")
+			box(parent, bx0, yBase, bz0, bx1, top, bz1, i % 2 == 0 and colA or colB, mat, { nc = true, noshadow = true }, "Step")
 		end
 		local h = r / 2
 		wedge(parent, up == E and x0 - h or x0, yLow, up == S and z0 - h or z0, up == W and x1 + h or x1, yHigh, up == N and z1 + h or z1,
@@ -629,6 +629,8 @@ return function(config, R)
 	---------------------------------------------------------------- root
 	local root = Instance.new("Model")
 	root.Name = "BuerenHill"
+	root:SetAttribute("DisplayName", "Bueren Hill")
+	root:SetAttribute("Size", "250 x 250")
 	root:SetAttribute("Seed", baseSeed)
 	local zones = {} -- { name, x0, y0, z0, x1, y1, z1, tint, brightness, contrast, saturation }
 	local GRADE = {
@@ -765,7 +767,10 @@ return function(config, R)
 		for _, w in ipairs({ { S, -93, 10, 14 }, { N, -83, 20.4, 24.4 } }) do
 			fbox(mn, w[1], w[2], w[3], w[4], 4.4, 9.2, 0, 0.3, GOLD, M.Metal, DECO, "Portrait")
 			fbox(mn, w[1], w[2], w[3] + 0.4, w[4] - 0.4, 4.8, 8.8, 0, 0.36, C(44, 36, 32), M.SmoothPlastic, DECO, "Portrait")
-			fbox(mn, w[1], w[2], w[3] + 1.4, w[4] - 1.4, 6.6, 8, 0, 0.4, C(196, 160, 130), M.SmoothPlastic, DECO, "Portrait")
+			fbox(mn, w[1], w[2], w[3] + 0.9, w[4] - 0.9, 4.84, 6.3, 0, 0.4, team.dark, M.SmoothPlastic, DECO, "Portrait")
+			fbox(mn, w[1], w[2], w[3] + 1.55, w[4] - 1.55, 6.1, 6.55, 0, 0.43, P.white, M.SmoothPlastic, DECO, "Portrait")
+			local front = w[2] + (w[1] == S and 0.41 or -0.41)
+			cylZ(mn, (w[3] + w[4]) / 2, 7.2, min(w[2], front), max(w[2], front), 1.4, C(196, 160, 130), M.SmoothPlastic, DECO, "Portrait")
 		end
 		for i = 0, 5 do
 			local j = i % 2
@@ -838,9 +843,23 @@ return function(config, R)
 		-- the captain's statue on the landing
 		box(st, -2, 14, -43.8, 2, 17.6, -39.8, P.stone, LIME, nil, "StatueBase")
 		box(st, -2.4, 14, -44.2, 2.4, 14.7, -39.4, P.lime, LIME, LOW, "StatueBase")
-		cylY(st, 0, 17.6, 22, -41.8, 1.9, P.bronze, M.Metal, { nc = true }, "Statue") -- no collision: its top was a way up to the lamps
-		box(st, -1.5, 20.6, -42.5, 1.5, 22.6, -41.1, P.bronze, M.Metal, DECO, "Statue")
-		ball(st, 0, 23.4, -41.8, 1.6, P.bronze, M.Metal, DECO, "Statue")
+		do -- kettle hat, cloak, both hands on the hilt of his sword; no collision, or his shoulders are a way up to the lamps
+			local BR, MT = P.bronze, M.Metal
+			box(st, -1.05, 17.6, -42.6, 1.05, 20.3, -41.1, BR, MT, { nc = true }, "Statue")
+			box(st, -1, 20.3, -42.5, 1, 22.3, -41.2, BR, MT, { nc = true }, "Statue")
+			wedge(st, -1.35, 17.6, -41.2, 1.35, 22.6, -39.95, S, BR, MT, DECO, "Statue")
+			box(st, -1.55, 21.7, -42.65, 1.55, 22.4, -40.95, BR, MT, DECO, "Statue")
+			ball(st, 0, 23.15, -41.85, 1.35, BR, MT, DECO, "Statue")
+			cylY(st, 0, 23.35, 23.5, -41.85, 2.1, BR, MT, DECO, "Statue")
+			for _, s in ipairs({ -1, 1 }) do
+				box(st, s * 1, 20.2, -42.5, s * 1.6, 21.75, -41.3, BR, MT, DECO, "Statue")
+				strip(st, N, -42.5, s * 1.5, 20.4, s * 0.1, 21, 0.6, 0.6, BR, MT, "Statue")
+			end
+			box(st, -0.16, 17.6, -43.15, 0.16, 20.6, -43, BR, MT, DECO, "Statue")
+			box(st, -0.75, 20.55, -43.2, 0.75, 20.75, -42.95, BR, MT, DECO, "Statue")
+			ball(st, 0, 21.05, -42.95, 0.75, BR, MT, DECO, "Statue")
+			ball(st, 0, 21.65, -43, 0.35, BR, MT, DECO, "Statue")
+		end
 		sign(st, N, -43.8, 0, 16.4, 3.4, 1.8, "1468", P.lime, C(60, 52, 40)) -- the year of the sack of Liège
 		-- lanterns on the balcony's end posts; lamp posts up here would be ladders to the eaves
 		for _, s in ipairs({ -1, 1 }) do lantern(st, s * 7.5, 17.2, -50.6, 0.6, 30, 1) end
@@ -1037,8 +1056,8 @@ return function(config, R)
 		facade(sa, E, -44, -46, -28, 19.4, 33, SL, { n = 3, noplinth = true, lit = 0.4 })
 		facade(sa, W, -62, -46, -28, 19.4, 33, SL, { n = 3, noplinth = true, lit = 0.4 })
 		box(sa, -61, 8, -45, -45, 8.06, -29, P.wood, WOOD, DECO, "Boards")
-		box(sa, -54.4, 8.06, -44, -51.6, 8.1, -30, P.white, M.SmoothPlastic, DECO, "Piste")
-		for _, z in ipairs({ -40.4, -37, -33.6 }) do box(sa, -54.4, 8.1, z - 0.1, -51.6, 8.13, z + 0.1, P.darkwood, M.Wood, DECO, "PisteLine") end
+		box(sa, -54.4, 8, -44, -51.6, 8.1, -30, P.white, M.SmoothPlastic, DECO, "Piste")
+		for _, z in ipairs({ -40.4, -37, -33.6 }) do box(sa, -54.35, 8, z - 0.1, -51.65, 8.13, z + 0.1, P.darkwood, M.Wood, DECO, "PisteLine") end
 		for _, q in ipairs({ { -57.6, -33.4 }, { -48.4, -41.4 } }) do
 			-- straw fencing dummies: the hall's cover
 			box(sa, q[1] - 1.7, 8, q[2] - 1.7, q[1] + 1.7, 8.7, q[2] + 1.7, P.darkwood, WOOD, LOW, "DummyBase")

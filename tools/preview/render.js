@@ -1,6 +1,8 @@
 // Renders build/parts_LiegeDuel.json with three.js in headless Chromium (a rough stand-in for Studio).
-// usage: node render.js <three.min.js> <outDir> [--parts file.json] [--views views.json] [viewName ...]
+// usage: node render.js <three.min.js> <outDir> [--parts file.json] [--views views.json] [--scale n] [--flat] [viewName ...]
 //   --views replaces the built-in views; each view: { pos, look, fov | ortho, w, h, fog, fogd, sun: [dx,dy,dz] }
+//   --scale multiplies the picture size; --flat leaves out the brick, cobble, shingle... patterns, which only
+//   approximate Roblox's materials
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
@@ -10,10 +12,14 @@ const outDir = process.argv[3];
 const rest = process.argv.slice(4);
 let partsFile = path.join(__dirname, '../../build/parts_LiegeDuel.json');
 let viewsFile = null;
+let scale = 1;
+let flat = false;
 const only = [];
 for (let i = 0; i < rest.length; i++) {
   if (rest[i] === '--parts') partsFile = rest[++i];
   else if (rest[i] === '--views') viewsFile = rest[++i];
+  else if (rest[i] === '--scale') scale = Number(rest[++i]);
+  else if (rest[i] === '--flat') flat = true;
   else only.push(rest[i]);
 }
 const parts = fs.readFileSync(partsFile, 'utf8');
@@ -49,7 +55,7 @@ if (viewsFile) {
   page.on('pageerror', e => console.log('[pageerror]', e.message));
   await page.setContent('<html><body style="margin:0;background:#000"><canvas id="c"></canvas></body></html>');
   await page.addScriptTag({ path: threePath });
-  await page.evaluate(parts => {
+  await page.evaluate(([parts, flat]) => {
     const P = JSON.parse(parts);
     const scene = new THREE.Scene();
     const sky = new THREE.Color(0xd9c3a5);
@@ -77,14 +83,50 @@ if (viewsFile) {
     wedgeG.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(), 3));
     wedgeG.computeVertexNormals();
     const geo = { Block: boxG, Wedge: wedgeG, Cylinder: cylG, Ball: ballG };
+    // material patterns, laid out in studs on each part the way Roblox does it: object space, projected on the main axis
+    const PATTERN = {
+      Brick: 'vec2 g = vec2(uv.x / 1.5, uv.y / 0.55); float row = floor(g.y); g.x += 0.5 * mod(row, 2.0); vec2 f = fract(g);' +
+        'float j = step(0.05, f.x) * step(0.12, f.y); k = mix(1.16, 0.93 + 0.13 * h(floor(g)), mix(0.45, j, sharp));',
+      Cobblestone: 'vec2 g = uv / 1.25; vec2 c = floor(g); float d1 = 9.0, d2 = 9.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {' +
+        'vec2 q = c + vec2(float(x), float(y)); vec2 o = q + 0.5 + 0.62 * (vec2(h(q), h(q + 7.3)) - 0.5) - g; float d = dot(o, o); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }' +
+        'float e = smoothstep(0.02, 0.2, sqrt(d2) - sqrt(d1)); k = mix(0.93, mix(0.7, 1.08, e), sharp);',
+      Pavement: 'vec2 g = uv / vec2(3.0, 2.0); g.x += 0.5 * mod(floor(g.y), 2.0); vec2 f = fract(g); float j = step(0.02, f.x) * step(0.03, f.y); k = mix(0.8, 0.95 + 0.1 * h(floor(g)), mix(0.85, j, sharp));',
+      Marble: 'k = 0.95 + 0.1 * n(uv * 0.5) + 0.05 * n(uv * 2.0);',
+      Limestone: 'vec2 g = uv / vec2(4.0, 2.0); g.x += 0.5 * mod(floor(g.y), 2.0); vec2 f = fract(g); float j = step(0.012, f.x) * step(0.025, f.y); k = mix(0.84, 0.96 + 0.07 * h(floor(g)), mix(0.9, j, sharp)) * (0.96 + 0.08 * n(uv * 1.7));',
+      Rock: 'vec2 g = uv / vec2(2.6, 1.5); g.x += 0.37 * mod(floor(g.y), 3.0); vec2 f = fract(g); float j = step(0.04, f.x) * step(0.06, f.y); k = mix(0.78, 0.88 + 0.2 * h(floor(g)), mix(0.75, j, sharp)) * (0.93 + 0.14 * n(uv * 1.3));',
+      Slate: 'vec2 g = uv / vec2(1.1, 0.8); g.x += 0.5 * mod(floor(g.y), 2.0); vec2 f = fract(g); k = mix(0.96, (0.88 + 0.2 * h(floor(g))) * mix(0.72, 1.0, smoothstep(0.0, 0.18, f.y)) * mix(0.85, 1.0, step(0.05, f.x)), sharp);',
+      WoodPlanks: 'float g = uv.y / 0.9; k = mix(0.95, (0.9 + 0.16 * h(vec2(floor(g), 3.0))) * mix(0.68, 1.0, step(0.07, fract(g))), sharp) * (0.95 + 0.1 * n(vec2(uv.x * 0.6, uv.y * 7.0)));',
+      Wood: 'k = 0.92 + 0.16 * n(vec2(uv.x * 0.8, uv.y * 6.0));',
+      Grass: 'k = 0.86 + 0.18 * n(uv * 0.8) + 0.16 * mix(0.5, n(uv * 5.0), sharp);',
+      LeafyGrass: 'k = 0.8 + 0.2 * n(uv * 0.9) + 0.24 * mix(0.5, n(uv * 3.2), sharp);',
+      Ground: 'k = 0.88 + 0.16 * n(uv * 0.7) + 0.1 * mix(0.5, n(uv * 4.0), sharp);',
+      Plaster: 'k = 0.96 + 0.07 * n(uv * 0.35) + 0.03 * n(uv * 2.5);',
+    };
+    PATTERN.RoofShingles = PATTERN.ClayRoofTiles = PATTERN.Slate;
+    const dress = (m, name) => {
+      if (flat || !PATTERN[name]) return m;
+      m.onBeforeCompile = (sh) => {
+        sh.vertexShader = 'varying vec3 vStud; varying vec3 vFace;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\n vStud = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vFace = normal;');
+        sh.fragmentShader = `varying vec3 vStud; varying vec3 vFace;
+          float h(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+          float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+          ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+          { vec3 a = abs(vFace); vec2 uv = a.y >= a.x && a.y >= a.z ? vStud.xz : (a.x > a.z ? vStud.zy : vStud.xy);
+            float sharp = 1.0 - smoothstep(0.12, 0.45, max(length(dFdx(uv)), length(dFdy(uv)))); // too far away to resolve: its mean
+            float k = 1.0; ${PATTERN[name]} diffuseColor.rgb *= k; }`);
+      };
+      m.customProgramCacheKey = () => name;
+      return m;
+    };
     const mats = new Map();
     const getMat = (p) => {
-      const key = p.col.join(',') + '|' + p.t + '|' + (p.m === 'Neon');
+      const key = p.col.join(',') + '|' + p.t + '|' + p.m;
       let m = mats.get(key);
       if (!m) {
         const color = new THREE.Color(p.col[0] / 255, p.col[1] / 255, p.col[2] / 255);
         m = p.m === 'Neon' ? new THREE.MeshBasicMaterial({ color })
-          : new THREE.MeshLambertMaterial({ color, transparent: p.t > 0, opacity: 1 - p.t, side: THREE.DoubleSide });
+          : dress(new THREE.MeshLambertMaterial({ color, transparent: p.t > 0, opacity: 1 - p.t, side: THREE.DoubleSide }), p.m);
         mats.set(key, m);
       }
       return m;
@@ -143,11 +185,11 @@ if (viewsFile) {
       renderer.render(scene, cam);
       return document.getElementById('c').toDataURL('image/png');
     };
-  }, parts);
+  }, [parts, flat]);
   fs.mkdirSync(outDir, { recursive: true });
   for (const [name, v] of Object.entries(VIEWS)) {
     if (only.length && !only.includes(name)) continue;
-    const url = await page.evaluate(v => window.shoot(v), v);
+    const url = await page.evaluate(v => window.shoot(v), { ...v, w: (v.w || 1600) * scale, h: (v.h || 900) * scale });
     fs.writeFileSync(path.join(outDir, name + '.png'), Buffer.from(url.split(',')[1], 'base64'));
     console.log('wrote', name);
   }

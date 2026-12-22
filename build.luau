@@ -1,7 +1,8 @@
 --[[
 	Lune build script:  lune run build [LiegeDuel | BuerenHill | npcs ...]      (no names = everything)
 	Writes
-	  build/<Map>.rbxm               one 250 x 250 duel map as one model (drag into an existing place)
+	  build/<Map>.rbxm               one 250 x 250 duel map as one model (drag into an existing place), plus its
+	                                 M-screen module when there is a src/MapData_<Map>.luau
 	  build/<Map>_Preview.rbxl       a standalone place: the map, its lighting, a spawn on each side and two
 	                                 duellists for scale; press Play to walk it
 	  build/LiegeNPCs_R15.rbxm       every NPC as an R15 rig, plus the NPCCatalog module
@@ -134,7 +135,14 @@ for _, m in { { id = "LiegeDuel", embed = true }, { id = "BuerenHill", embed = f
 	local parts, lo, hi, counts = partList(map)
 	local model, place = "build/" .. m.id .. ".rbxm", "build/" .. m.id .. "_Preview.rbxl"
 	fs.writeFile("build/parts_" .. m.id .. ".json", serde.encode("json", parts))
-	fs.writeFile(model, roblox.serializeModel({ map }))
+	local roots = { map }
+	if fs.isFile("src/MapData_" .. m.id .. ".luau") then
+		local data = roblox.Instance.new("ModuleScript")
+		data.Name = "MapData_" .. m.id
+		data.Source = fs.readFile("src/MapData_" .. m.id .. ".luau")
+		table.insert(roots, data)
+	end
+	fs.writeFile(model, roblox.serializeModel(roots))
 	local lit = m.embed and map:Clone() or (generate({ scripts = scripts }, R))
 	fs.writeFile(place, roblox.serializePlace(previewPlace(lit)))
 
