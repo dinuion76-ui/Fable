@@ -21,7 +21,7 @@ from collections import deque
 
 import numpy as np
 
-P = json.load(open('build/parts.json'))
+P = json.load(open('build/parts_LiegeDuel.json'))
 OUT = sys.argv[1] if len(sys.argv) > 1 else None
 failures = []
 

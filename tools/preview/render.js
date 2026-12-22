@@ -1,4 +1,4 @@
-// Renders build/parts.json with three.js in headless Chromium (a rough stand-in for Studio).
+// Renders build/parts_LiegeDuel.json with three.js in headless Chromium (a rough stand-in for Studio).
 // usage: node render.js <three.min.js> <outDir> [--parts file.json] [--views views.json] [viewName ...]
 //   --views replaces the built-in views; each view: { pos, look, fov | ortho, w, h, fog, fogd, sun: [dx,dy,dz] }
 const fs = require('fs');
@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 const threePath = process.argv[2];
 const outDir = process.argv[3];
 const rest = process.argv.slice(4);
-let partsFile = path.join(__dirname, '../../build/parts.json');
+let partsFile = path.join(__dirname, '../../build/parts_LiegeDuel.json');
 let viewsFile = null;
 const only = [];
 for (let i = 0; i < rest.length; i++) {
@@ -101,6 +101,25 @@ if (viewsFile) {
       mesh.matrixAutoUpdate = false; mesh.matrix.copy(m);
       mesh.castShadow = p.t === 0 && p.m !== 'Neon'; mesh.receiveShadow = true;
       scene.add(mesh);
+    }
+    // signs: draw their text on the face it sits on (SurfaceGui)
+    for (const p of P) {
+      if (!p.text) continue;
+      const side = p.face === 'Left' || p.face === 'Right';
+      const w = side ? p.s[2] : p.s[0], h = p.s[1], d = (side ? p.s[0] : p.s[2]) / 2 + 0.02;
+      const cv = document.createElement('canvas'); cv.width = Math.round(w * 48); cv.height = Math.round(h * 48);
+      const g = cv.getContext('2d');
+      let size = cv.height * 0.8; g.font = `bold ${size}px serif`;
+      size *= Math.min(1, cv.width * 0.94 / g.measureText(p.text).width); g.font = `bold ${size}px serif`;
+      const dark = p.col[0] + p.col[1] + p.col[2] > 380;
+      g.fillStyle = dark ? '#3c3428' : '#ecdaac'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.text, cv.width / 2, cv.height * 0.54);
+      const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8; tex.colorSpace = THREE.SRGBColorSpace;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+      const turn = { Front: Math.PI, Back: 0, Right: Math.PI / 2, Left: -Math.PI / 2 }[p.face];
+      const c = p.c;
+      const m = new THREE.Matrix4().set(c[3], c[4], c[5], c[0], c[6], c[7], c[8], c[1], c[9], c[10], c[11], c[2], 0, 0, 0, 1);
+      m.multiply(new THREE.Matrix4().makeRotationY(turn)).multiply(new THREE.Matrix4().makeTranslation(0, 0, d));
+      mesh.matrixAutoUpdate = false; mesh.matrix.copy(m); scene.add(mesh);
     }
     window.shoot = (v) => {
       const w = v.w || 1600, h = v.h || 900;
